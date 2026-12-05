@@ -22,6 +22,10 @@ on ``p`` is the lowest one that keeps false alarms on held-out normal windows at
 Reported: false alarms per hour (held-out normal), recall and detection latency per odd kind
 (held-out sessions), window AUC. The final model is refitted on all normal windows.
 
+Input: by default every window is a robust z-score against the ``--empty`` recording (``EmptyBaseline``, as in
+ML2 / ML5) and the model stores that baseline; live, the baseline is refitted at each empty-room calibration,
+so overnight drift doesn't look odd (``--input raw`` keeps the raw features, as in the first version).
+
 Simulated sessions (``sim-*``) are a sanity check only: never report their numbers as results.
 """
 
@@ -41,7 +45,7 @@ for _p in (ROOT, ROOT / "backend"):
         sys.path.insert(0, str(_p))
 
 from bvl.sensing.ml.anomaly import METHOD, AnomalyModel, calib_p, fit_params, score_params  # noqa: E402
-from tools.ml.build_dataset import feature_rows, load_jsonl, load_links, load_raw  # noqa: E402
+from tools.ml.build_dataset import feature_rows, fit_empty, load_jsonl, load_links, load_raw  # noqa: E402
 
 ODD_KINDS = ("foil", "tailgate")
 MAX_CALIB = 20000
@@ -69,12 +73,15 @@ def odd_intervals(labels: list[dict], t_end: float, *, tailgate_before_s: float 
 
 def load_session(raw, labels, links: list[str], *, stride_s: float = 0.1, warmup_s: float = 10.0,
                  margin_s: float = 5.0, tailgate_before_s: float = 2.0, tailgate_after_s: float = 5.0,
-                 name: str | None = None) -> dict:
+                 name: str | None = None, baseline=None) -> dict:
     """Feature rows of one recording plus its masks. ``raw`` is a path or ``[(t, line), ...]``,
-    ``labels`` a path, a list of label dicts or None."""
+    ``labels`` a path, a list of label dicts or None. ``baseline`` (``EmptyBaseline``): rows become empty-room
+    z-scores."""
     lines = load_raw(raw) if isinstance(raw, (str, Path)) else list(raw)
     labs = load_jsonl(labels) if isinstance(labels, (str, Path)) else list(labels or [])
     t, X, names = feature_rows(lines, links, stride_s=stride_s)
+    if baseline is not None and len(X):
+        X = baseline.transform(X)
     t_end = float(t[-1]) if len(t) else 0.0
     odd = odd_intervals(labs, t_end, tailgate_before_s=tailgate_before_s, tailgate_after_s=tailgate_after_s)
     warm = t >= (lines[0][0] + warmup_s if lines else 0.0)
@@ -206,7 +213,9 @@ def subsample_sorted(x: np.ndarray, m: int = MAX_CALIB) -> np.ndarray:
 
 # ---------------------------------------------------------------------- training
 def train(sessions: list[dict], *, target_fa_per_hour: float = 1.0, k: int = 3, n: int = 5, stride_s: float = 0.1,
-          merge_s: float = 10.0, fit_kw: dict | None = None) -> tuple[AnomalyModel, dict]:
+          merge_s: float = 10.0, fit_kw: dict | None = None, baseline=None) -> tuple[AnomalyModel, dict]:
+    """``baseline``: the ``EmptyBaseline`` the sessions were normalised with (``load_session``), stored in the
+    model so it scores empty-room z-scores; None = raw features."""
     fit_kw = dict(fit_kw or {})
     names = sessions[0]["feature_names"]
     if any(s["feature_names"] != names for s in sessions):
@@ -248,7 +257,10 @@ def train(sessions: list[dict], *, target_fa_per_hour: float = 1.0, k: int = 3, 
             "n": int(n), "target_fa_per_hour": float(target_fa_per_hour),
             "trained_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sessions": names_used,
             "n_components": int(final["components"].shape[0]),
-            "simulated": any(name.startswith("sim-") for name in names_used)}
+            "simulated": any(name.startswith("sim-") for name in names_used),
+            "input": "empty_z" if baseline is not None else "raw"}
+    if baseline is not None:
+        meta["baseline"] = baseline.to_dict()
     report = {"meta": meta, "results": results, "auc": aucs, "folds": folds,
               "sessions": [{"name": s["name"], "windows": int(len(s["t"])), "normal": int(s["normal"].sum()),
                             "odd": [[kind, round(a, 3), round(b, 3)] for kind, a, b in s["odd"]]}
@@ -316,16 +328,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--k", type=int, default=3, help="alarm needs k odd windows ...")
     ap.add_argument("--n", type=int, default=5, help="... among the last n")
     ap.add_argument("--merge-s", type=float, default=10.0, help="alarms closer than this count as one")
+    ap.add_argument("--input", choices=("empty_z", "raw"), default="empty_z",
+                    help="empty_z: z-scores against --empty (drift-robust, default); raw: raw features")
     args = ap.parse_args(argv)
     if not 1 <= args.k <= args.n:
         ap.error("need 1 <= k <= n")
     links = load_links(args.config)
     kw = dict(stride_s=args.stride_s, warmup_s=args.warmup_s, margin_s=args.margin_s,
               tailgate_before_s=args.tailgate_before_s, tailgate_after_s=args.tailgate_after_s)
-    sessions = [load_session(args.empty, None, links, **kw)]
-    sessions += [load_session(raw, labels, links, **kw) for raw, labels in args.session]
+    baseline = fit_empty(args.empty, links, args.stride_s) if args.input == "empty_z" else None
+    sessions = [load_session(args.empty, None, links, baseline=baseline, **kw)]
+    sessions += [load_session(raw, labels, links, baseline=baseline, **kw) for raw, labels in args.session]
     model, report = train(sessions, target_fa_per_hour=args.target_fa_per_hour, k=args.k, n=args.n,
-                          stride_s=args.stride_s, merge_s=args.merge_s)
+                          stride_s=args.stride_s, merge_s=args.merge_s, baseline=baseline)
     model.save(args.out)
     rep = Path(args.report)
     rep.parent.mkdir(parents=True, exist_ok=True)

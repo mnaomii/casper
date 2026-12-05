@@ -70,6 +70,7 @@ DEFAULTS: dict = {
     "reason_min": 0.2,
     "weights": {"ghost": 0.9, "excess": 0.8, "desk": 0.95, "anomaly": 0.75},
     "anomaly_model": None,           # live only: path of the ML8 model; None = no anomaly term
+    "anomaly_baseline": "data/ml/anomaly_empty_baseline.json",  # live: refitted at every empty calibration
 }
 
 REASON_TEXT = {

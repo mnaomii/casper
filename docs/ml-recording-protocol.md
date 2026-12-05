@@ -143,6 +143,8 @@ Then train (every session, the odd ones included: their odd intervals are kept o
 ```
 It prints false alarms per hour on held-out normal sessions and recall / latency for foil and tailgate. With under an hour of normal data, "1 false alarm per hour" means none at all on what was recorded.
 
+
+**Drift:** by default the windows are z-scores against the `--empty` recording, and the model stores that baseline. Live, the empty-room calibration (`sensing.html` wizard) refits it from today's room (`ml_intruder.anomaly_baseline`), so overnight RSSI / rate drift is not odd. On simulated sessions with an 8 dB RSSI drift, 37 % of normal windows looked odd with raw features and 2 % against the morning empty room. `--input raw` trains the first version.
 ## Intruder score (ML9, #383)
 The intruder score fuses the sensing, the emulated badge and (optionally) the ML8 anomaly score. It is advisory only and off by default (`config/room.yaml` `ml_intruder.mode: "off"`; `"shadow"` publishes `state["ml_intruder"]` and `ml.intruder` events). To measure it, the sessions need `badge` labels (key `b`) for every authorised entry: an `in` with no `badge` in the 5 s before counts as an intruder entry. Record one extra session:
 

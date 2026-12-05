@@ -685,6 +685,7 @@ ml_intruder:                   # ML9 (#383, owner D): advisory intruder score, n
   long_crossing_evidence: 0.5
   anomaly_p0: 0.95             # only when no ML8 k-of-n alarm is given (live and eval give it)
   anomaly_model: null          # ML8 model path, e.g. data/ml/anomaly_model.npz; null = no anomaly term
+  anomaly_baseline: data/ml/anomaly_empty_baseline.json   # ML8 empty-room baseline, refitted at each empty calibration
   rise_tau_s: 0.3
   decay_half_life_s: 5.0
   levels: {elevated: 0.4, high: 0.7}

@@ -10,12 +10,18 @@
 The component is a bus listener (it sees every event, like ``RoomState.apply_event``) plus a tick task,
 so neither ``bvl/rules`` nor the sensing engine is touched. With ``ml_intruder.anomaly_model`` set and
 loadable, CSI records are teed from the ingest pipeline into the ML8 window features to get the anomaly ``p``.
+For an ``empty_z`` model the feed refits the empty-room baseline from its own windows whenever the engine runs
+an empty-room calibration (saved to ``ml_intruder.anomaly_baseline``, loaded at start), so the score is against
+today's empty room; until then the model's training baseline is used.
 """
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from pathlib import Path
+
+import numpy as np
 
 from bvl.core.events import make_event, validate_event
 from bvl.sensing.ml.intruder import IntruderMonitor, merge_config
@@ -33,11 +39,21 @@ class AnomalyFeed:
     ticks slower (missed windows are caught up, at most ``max_catchup`` per call), so the model's ``k`` of
     the last ``n`` windows means the same live as in the false-alarm rate it was tuned for."""
 
-    def __init__(self, model, links: list[str], stride_s: float = 0.1, max_catchup: int = 5):
+    MIN_BASELINE_ROWS = 20
+
+    def __init__(self, model, links: list[str], stride_s: float = 0.1, max_catchup: int = 5, *, engine=None,
+                 baseline_path: str | Path | None = None):
         from bvl.sensing.ml.features import CsiWindowFeatures
 
         self.model = model
         self.fx = CsiWindowFeatures(links)
+        self.engine = engine                      # for ``calibrating_empty`` / ``store.empty_at`` (live only)
+        self.baseline_path = Path(baseline_path) if baseline_path else None
+        self.baseline = None                      # today's EmptyBaseline; None -> the model's training one
+        self.baseline_source = "model"
+        self._cal_rows: list | None = None
+        self._cal_empty_at = None
+        self._load_baseline()
         self.stride_s = stride_s
         self.max_catchup = max(1, int(max_catchup))
         self._persist = model.persistence()
@@ -70,7 +86,8 @@ class AnomalyFeed:
         for t in times:
             with self._lock:
                 x = self.fx.vector(t)
-            r = self.model.score(x)
+            self._track_calibration(x)
+            r = self.model.score(x, self.baseline)
             self._p = float(r["p"])
             self._alarm = self._persist.update(bool(r["odd"]))
         self._last_t = times[-1]
@@ -78,6 +95,49 @@ class AnomalyFeed:
     def p(self, now: float) -> float | None:
         self._advance(now)
         return self._p
+
+    # ------------------------------------------------------------------ today's empty room
+    def _load_baseline(self) -> None:
+        if getattr(self.model, "input", "raw") != "empty_z" or self.baseline_path is None:
+            return
+        try:
+            if self.baseline_path.exists():
+                from bvl.sensing.ml.features import EmptyBaseline
+
+                d = json.loads(self.baseline_path.read_text(encoding="utf-8"))
+                if list(d.get("names", [])) == list(self.model.feature_names):
+                    self.baseline, self.baseline_source = EmptyBaseline.from_dict(d), "live"
+        except Exception as e:  # noqa: BLE001
+            log.warning("ml_intruder: anomaly baseline %s not loaded (%s); using the model's", self.baseline_path, e)
+
+    def _track_calibration(self, x) -> None:
+        """Collect windows while the engine calibrates the empty room; refit the baseline when it succeeded."""
+        if self.engine is None or getattr(self.model, "input", "raw") != "empty_z":
+            return
+        running = bool(getattr(self.engine, "calibrating_empty", False))
+        empty_at = getattr(getattr(self.engine, "store", None), "empty_at", None)
+        if running:
+            if self._cal_rows is None:
+                self._cal_rows, self._cal_empty_at = [], empty_at
+            self._cal_rows.append(np.asarray(x, dtype=np.float64))
+            return
+        if self._cal_rows is None:
+            return
+        rows, self._cal_rows = self._cal_rows, None
+        if empty_at == self._cal_empty_at or len(rows) < self.MIN_BASELINE_ROWS:
+            return                                   # calibration failed or too short: keep the old baseline
+        from bvl.sensing.ml.features import EmptyBaseline
+
+        self.baseline = EmptyBaseline.fit(list(self.model.feature_names), np.vstack(rows))
+        self.baseline_source = "live"
+        self._persist.reset()
+        log.info("ml_intruder: anomaly baseline refitted from %d empty-room windows", len(rows))
+        if self.baseline_path is not None:
+            try:
+                self.baseline_path.parent.mkdir(parents=True, exist_ok=True)
+                self.baseline_path.write_text(json.dumps(self.baseline.to_dict()), encoding="utf-8")
+            except OSError:
+                log.exception("ml_intruder: could not save the anomaly baseline to %s", self.baseline_path)
 
     def alarm(self, now: float) -> bool | None:
         """True while ``k`` of the last ``n`` windows are odd (the model's tuned rule); None before any window."""
@@ -169,7 +229,10 @@ def _load_anomaly(rt, cfg: dict) -> AnomalyFeed | None:
     model = AnomalyModel.load(p if p.is_absolute() else Path(rt.root) / p, feature_names(links))
     if model is None:
         return None
-    feed = AnomalyFeed(model, links)
+    bp = cfg.get("anomaly_baseline")
+    if bp:
+        bp = Path(bp) if Path(bp).is_absolute() else Path(rt.root) / bp
+    feed = AnomalyFeed(model, links, engine=getattr(rt, "sensing", None), baseline_path=bp)
     pipeline = getattr(rt.ingest, "pipeline", None)
     if pipeline is None or getattr(pipeline, "sensing", None) is None:
         log.warning("ml_intruder: no ingest pipeline; anomaly term off")

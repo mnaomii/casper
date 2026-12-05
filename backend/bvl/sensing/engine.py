@@ -293,6 +293,11 @@ class SensingEngine:
     def _calibration_running(self) -> bool:
         return self._calibrator is not None or self._zone_cal is not None
 
+    @property
+    def calibrating_empty(self) -> bool:
+        """An empty-room calibration is running (read-only; the ML8 anomaly feed refits its baseline meanwhile)."""
+        return self._calibrator is not None
+
     def begin_calibrate_empty(self, seconds: int) -> None:
         if self._calibration_running():
             raise RuntimeError("calibration already running")
