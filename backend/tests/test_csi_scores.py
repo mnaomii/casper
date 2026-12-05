@@ -69,9 +69,44 @@ def test_link_stats():
 def test_too_few_packets():
     tr = CsiLinkTracker(LINKS)
     amps = np.full(52, 50.0)
-    for k in range(5):
+    for k in range(3):
         tr.add(0, 1, 0.01 * k, amps, -40)
     assert tr.scores(0.05)["0-1"] is None
+
+
+def _stream(rate_hz, secs, seed=3, tr=None):
+    tr = tr or CsiLinkTracker(LINKS)
+    r = np.random.default_rng(seed)
+    base = 60 + 20 * np.sin(np.arange(52))
+    n = int(rate_hz * secs)
+    t = 0.0
+    for _ in range(n):
+        tr.add(0, 1, t, base * (1 + 0.03 * r.standard_normal(52)), -40)
+        t += 1.0 / rate_hz
+    return tr, t - 1.0 / rate_hz
+
+
+@pytest.mark.parametrize("rate", [2, 4, 7])
+def test_slow_streams_get_scores(rate):
+    tr, end = _stream(rate, 8.0)
+    s = tr.scores(end)["0-1"]
+    assert s is not None and 0.01 <= s <= 0.06
+
+
+def test_fast_stream_unchanged():
+    # 50 Hz: score equals the plain 1 s window std, whatever max_window_s is
+    a, end = _stream(50, 4.0)
+    b, _ = _stream(50, 4.0, tr=CsiLinkTracker(LINKS, max_window_s=1.0))
+    assert a.scores(end)["0-1"] == pytest.approx(b.scores(end)["0-1"])
+    assert len(a._streams[(0, 1)].window) > 0
+    lo = end - 1.0
+    ref = np.vstack([x for t, x in a._streams[(0, 1)].window if t >= lo])
+    assert a.scores(end)["0-1"] == pytest.approx(float(np.std(ref, axis=0).mean()))
+
+
+def test_half_hz_stream_stays_none():
+    tr, end = _stream(0.5, 12.0)
+    assert tr.scores(end)["0-1"] is None
 
 
 def test_hampel_reduces_spike():

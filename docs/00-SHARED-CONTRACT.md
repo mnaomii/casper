@@ -663,6 +663,8 @@ sensing:
   channel: 6
   probe_rate_hz: 50
   window_s: 1.0
+  max_window_s: 5.0
+  min_floor: 4
   z_on: 5.0
   z_off: 3.0
   presume_hold_s: 120
