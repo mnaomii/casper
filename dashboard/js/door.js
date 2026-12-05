@@ -9,16 +9,22 @@ function arrow(svg) {
   if (g) return g;
   // map.js rebuilds the SVG on init, so the arrow is created lazily and re-created if wiped.
   const m = svg.querySelector("#door-marker");
-  const y = m ? (+m.getAttribute("y1") + +m.getAttribute("y2")) / 2 : 230;
+  // A1.15: map.js stores x,y,angle,tx,ty for the door's wall; without it, the left wall as before.
+  const [x, y, angle, tx, ty] = m?.dataset.arrow ? m.dataset.arrow.split(",").map(Number)
+    : [80, m ? (+m.getAttribute("y1") + +m.getAttribute("y2")) / 2 : 230, 0, 0, -16];
   g = document.createElementNS(NS, "g");
   g.id = "door-arrow";
-  g.setAttribute("transform", `translate(80,${y})`);
+  g.setAttribute("transform", `translate(${x},${y})`);
+  const rot = document.createElementNS(NS, "g");     // rotation here, so the CSS "out" flip on the path still works
+  rot.setAttribute("transform", `rotate(${angle})`);
   const p = document.createElementNS(NS, "path");
   p.setAttribute("d", "M-30 0 H20 M8 -10 L20 0 L8 10");
+  rot.append(p);
   const t = document.createElementNS(NS, "text");
-  t.setAttribute("y", -16);
+  t.setAttribute("x", tx);
+  t.setAttribute("y", ty);
   t.setAttribute("text-anchor", "middle");
-  g.append(p, t);
+  g.append(rot, t);
   svg.append(g);
   return g;
 }

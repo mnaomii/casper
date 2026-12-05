@@ -73,12 +73,15 @@ class SensingEngine:
                                       min_floor=int(self.cfg["min_floor"]))
         self.hyst = HysteresisBank(self.links, **self.cfg)
         self.store = CalibrationStore(calibration_path, links=self.links)
+        zones_cfg = room_cfg.get("zones") or {}
+        zone_links = {z: list(c["links"]) for z, c in zones_cfg.items() if isinstance(c, dict) and c.get("links")}
         self.classifier = ZoneClassifier(self.links, gate_sum=float(self.cfg["zone_gate_sum"]),
                                          min_similarity=float(self.cfg["zone_min_similarity"]),
-                                         hold_s=float(self.cfg["zone_hold_s"]))
+                                         hold_s=float(self.cfg["zone_hold_s"]), zone_links=zone_links)
         door_cfg = room_cfg.get("door") or {}
+        door_link = door_cfg.get("link", "0-3")      # one link, or a list (A1.15 diamond layout)
         self.door = DoorStateMachine(
-            self.links, door_link=str(door_cfg.get("link", "0-3")),
+            self.links, door_link=[str(x) for x in door_link] if isinstance(door_link, (list, tuple)) else str(door_link),
             outside_to_inside_s=float(door_cfg.get("outside_to_inside_s", 3.0)),
             inside_to_quiet_s=float(door_cfg.get("inside_to_quiet_s", 4.0)),
             inside_memory_s=float(door_cfg.get("inside_memory_s", 4.0)),
@@ -88,7 +91,6 @@ class SensingEngine:
             off_s=float(self.cfg["z_off_s"]),
         )
         self.occupancy = OccupancyTracker(self.zone_ids, presume_hold_s=float(self.cfg.get("presume_hold_s", 120.0)))
-        zones_cfg = room_cfg.get("zones") or {}
         self.zone_labels: dict[str, str] = {
             z: str((zones_cfg.get(z) or {}).get("label", z)) for z in self.zone_ids
         }
@@ -307,10 +309,10 @@ class SensingEngine:
             self.ml.begin_empty_calibration()
 
     def _optional_links(self) -> list[str]:
-        """Links touching an ext transmitter may stay silent; ESP32-to-ESP32 links (door 0-3) are required."""
+        """Links touching an ext transmitter may stay silent; the door links are always required."""
         def ext(link: str) -> bool:
             return any(self.node_kind.get(int(n)) == "ext" for n in link.split("-"))
-        return [link for link in self.links if ext(link) and link != self.door.door_link]
+        return [link for link in self.links if ext(link) and link not in self.door.door_links]
 
     async def calibrate_empty(self, seconds: int) -> dict:
         self.begin_calibrate_empty(seconds)

@@ -1,6 +1,6 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
+import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
   proofLines, verdictLabel} from "./logic.js";
 import {onShownAlert} from "./alertcard.js";
 
@@ -55,9 +55,11 @@ function build(svg, cfg) {
   svg.append(est);
   svg.append(s("text", {id: "map-sensing-warn", class: "map-warn", x: 230, y: 50, "text-anchor": "middle", display: "none"},
     "Sensing blinded: the room view can't be trusted"));
-  const [dy1, dy2] = [toPx([0, side / 3], side)[1], toPx([0, (2 * side) / 3], side)[1]];
-  svg.append(s("line", {id: "door-marker", x1: 80, y1: dy1, x2: 80, y2: dy2, stroke: "#ffffff", "stroke-width": 8}),
-    s("text", {class: "door-label", x: 70, y: dy1 + 10, "text-anchor": "end"}, "DOOR")); // above the IN/OUT arrow
+  const dm = doorMarker(cfg.door?.side, side);    // A1.15: the door's wall comes from room.yaml door.side
+  const da = dm.arrow;
+  svg.append(s("line", {id: "door-marker", x1: dm.x1, y1: dm.y1, x2: dm.x2, y2: dm.y2, stroke: "#ffffff", "stroke-width": 8,
+                        "data-arrow": [da.x, da.y, da.angle, da.tx, da.ty].join(",")}),
+    s("text", {class: "door-label", x: dm.label.x, y: dm.label.y, "text-anchor": dm.label.anchor}, "DOOR"));
   for (const [n, nd] of Object.entries(cfg.nodes)) {
     const [x, y] = toPx(nd.pos, side);
     svg.append(s("circle", {id: `node-${n}`, cx: x, cy: y, r: 14, "data-status": "unknown"}),
