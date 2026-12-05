@@ -257,7 +257,8 @@ static void rx_task(void *arg)
             continue;                   // only node 0 re-emits lines of nodes 1..3
         }
         if (p->type == RELAY_TYPE_TEXT) {
-            size_t n = p->len < sizeof line - 1 ? p->len : sizeof line - 1;
+            _Static_assert(RELAY_MAX < BVL_LINE_MAX, "relay text must fit in one line");
+            size_t n = p->len;      // <= RELAY_MAX (checked above), so it always fits
             memcpy(line, p->data, n);
             line[n] = '\0';
             if (memchr(line, '\n', n) != NULL || memchr(line, '\r', n) != NULL) {
