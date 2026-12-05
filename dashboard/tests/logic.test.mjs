@@ -26,6 +26,8 @@ test("agentStatus", () => {
 import {isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "../js/logic.js";
 test("logSays", () => {
   assert.equal(logSays({type: "badge.swipe", data: {holder: "Ana", authorized: false}}), "Badge: Ana (denied)");
+  assert.equal(logSays({type: "badge.swipe", data: {holder: "Ana", authorized: true, emulated: true}}),
+    "Badge (emulated): Ana (authorized)");
   assert.equal(logSays({type: "auth.unlock", host: "DESK-01", data: {user: "ana"}}), "Unlock DESK-01 (ana)");
   assert.equal(logSays({type: "auth.lock", host: "DESK-01", data: {user: "ana"}}), "Lock DESK-01 (ana)");
   assert.equal(logSays({type: "auth.login", data: {user: "ana", source_ip: "192.168.43.23", decision: "deny"}}), "Login ana from .23 (deny)");

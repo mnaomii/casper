@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from bvl import badge_emu
 from bvl.core.config import load_yaml
 from bvl.core.engine import ENGINE_ERROR
 from bvl.core.events import make_event
@@ -69,6 +70,10 @@ class ApsReq(_Body):
 
 class ScenarioReq(_Body):
     name: str
+
+
+class BadgeTapReq(_Body):
+    card: str = Field(min_length=1, max_length=40)
 
 
 class ModeReq(_Body):
@@ -325,6 +330,25 @@ def build_router(rt) -> APIRouter:
         except ImportError:
             log.warning("bvl.sensing.debug_ws missing: /ws/sensing disabled")
 
+    @router.get("/api/badge/cards")  # no token: holder names and ids only, never a raw UID
+    def badge_cards():
+        return {"cards": badge_emu.public_cards()}
+
+    @router.post("/api/badge/tap", dependencies=[Depends(require_token)])
+    async def badge_tap(request: Request):
+        card = (await parse(request, BadgeTapReq)).card
+        if rt.state.mode == "replay":
+            raise HTTPException(409, "replay mode: a tap would mix live swipes into the recording")
+        try:
+            ev = badge_emu.tap(card, rt.emit)
+        except KeyError:
+            raise HTTPException(404, "unknown card")
+        except (ValueError, RuntimeError) as e:  # bad UID in badges.yaml, BVL_SALT missing
+            raise HTTPException(422, str(e))
+        if ev is None:
+            raise HTTPException(422, "swipe dropped")
+        return {"id": ev["id"], "holder": ev["data"]["holder"], "authorized": ev["data"]["authorized"]}
+
     @router.get("/api/report/{alert_id}")  # no token: the dashboard link opens in a new tab, read-only
     def report(alert_id: str, format: str = "html"):
         r = build_report(rt, alert_id)
@@ -334,10 +358,19 @@ def build_router(rt) -> APIRouter:
             return PlainTextResponse(render_md(r), media_type="text/markdown")
         return HTMLResponse(render_html(r))
 
+    def with_token(name: str) -> str:
+        html = (rt.root / "dashboard" / name).read_text(encoding="utf-8")
+        return html.replace(MARKER, f'<script>window.BVL_TOKEN="{rt.token}";</script>')
+
     @router.get("/", response_class=HTMLResponse)
     @router.get("/index.html", response_class=HTMLResponse)
     def index():
-        html = (rt.root / "dashboard" / "index.html").read_text(encoding="utf-8")
-        return html.replace(MARKER, f'<script>window.BVL_TOKEN="{rt.token}";</script>')
+        return with_token("index.html")
+
+    @router.get("/badge.html", response_class=HTMLResponse)  # D1.6 tap page: token injected like index.html
+    def badge_page():
+        if not (rt.root / "dashboard" / "badge.html").is_file():
+            return JSONResponse({"detail": "badge.html missing"}, status_code=404)
+        return with_token("badge.html")
 
     return router
