@@ -14,6 +14,7 @@ from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
 from bvl.core.engine import RuleEngine
 from bvl.core.ingest_glue import IngestGlue
+from bvl.core.instance_lock import InstanceLock
 from bvl.core.intruder_live import attach_intruder
 from bvl.core.recorder import Recorder
 from bvl.core.runtime import Runtime
@@ -81,7 +82,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     rt.hub = AgentHub(rt)
     try:
         from bvl.sensing.engine import SensingEngine
-        rt.sensing = SensingEngine(room_cfg, rt.emit, enable_ml=True)   # ML5: room.yaml sensing.ml
+        rt.sensing = SensingEngine(room_cfg, rt.emit)
     except ImportError:
         log.warning("bvl.sensing.engine missing: running without sensing")
     rt.ingest = IngestGlue(rt)  # after sensing: A's pipeline routes records to it
@@ -96,6 +97,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        lock = InstanceLock(rt.root / "data").acquire() if start_background else None  # one writer per data/
         rt.loop = bus.loop = asyncio.get_running_loop()
         tasks = ([asyncio.create_task(_every(p, f)) for p, f in _tasks(rt)] + [asyncio.create_task(rt.engine.run())]
                  if start_background else [])
@@ -107,6 +109,8 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         rt.recorder.close()
+        if lock is not None:
+            lock.release()
 
     app = FastAPI(lifespan=lifespan)
     app.state.rt = rt
