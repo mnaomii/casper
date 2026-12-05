@@ -1,3 +1,13 @@
 # Raw recordings are shared via the team drive, never committed (contract §7).
 # Exception: the CI replay fixture lives outside this folder, in backend/tests/fixtures/replay/ (MACs hashed).
 recordings/
+.venv/
+data/
+.env
+firmware/build/
+__pycache__/
+*.pyc
+firmware/sdkconfig.old
+.pytest_cache/
+.ruff_cache/
+node_modules/
