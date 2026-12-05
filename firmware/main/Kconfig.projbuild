@@ -1,0 +1,36 @@
+menu "Body-vs-Logs"
+
+    config BVL_DEFAULT_CHANNEL
+        int "Default Wi-Fi channel for sensing"
+        range 1 13
+        default 11
+        help
+            Channel used at boot when NVS has no saved channel (CH command, A1.8).
+
+    config BVL_DEFAULT_RATE_HZ
+        int "Default probe rate (Hz)"
+        range 1 200
+        default 50
+        help
+            ESP-NOW probes per second per node; the RATE command changes it at runtime.
+
+    config BVL_CSI_OUT_BYTES
+        int "CSI bytes printed per line"
+        range 16 384
+        default 128
+        help
+            First N bytes of the CSI buffer printed as hex. The decoder (A2.3) needs 128.
+
+    config BVL_ENABLE_BADGE
+        bool "Enable RC522 badge reader (role D)"
+        default n
+
+    config BVL_ENABLE_RADIOWATCH
+        bool "Enable management-frame radio watch (role D)"
+        default n
+
+    config BVL_FW_VERSION
+        string "Firmware version reported in boot and HB lines"
+        default "0.1.0"
+
+endmenu
