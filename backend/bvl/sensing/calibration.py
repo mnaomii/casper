@@ -3,11 +3,19 @@
 Part 1 (A3.2a): robust baseline (median, 1.4826 * MAD), z-score with an
 epsilon floor, and a per-link on/off state machine with time hysteresis.
 Time always comes from the caller.
+
+Part 2 (A3.2b): ``EmptyCalibrator`` collects scores during an empty-room
+window; ``CalibrationStore`` keeps baselines and zone templates and persists
+them atomically to ``data/calibration.json``.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import statistics
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 _TOL = 1e-9
 
@@ -87,3 +95,149 @@ class HysteresisBank:
 
     def update(self, zs: dict[str, float | None], now: float) -> dict[str, bool]:
         return {link: h.update(zs.get(link), now) for link, h in self.by_link.items()}
+
+
+# ---------------------------------------------------------------------------
+# Part 2 (A3.2b): empty-room calibration and data/calibration.json
+# ---------------------------------------------------------------------------
+
+DEFAULT_LINKS = ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"]
+
+
+@dataclass
+class LinkBaseline:
+    b: float
+    s: float
+    rate_hz: float | None
+    rssi: float | None
+
+
+class CalibrationError(Exception):
+    """Raised when some links had too few samples during a calibration window."""
+
+    def __init__(self, missing_links: list[str] | str | None = None, message: str | None = None):
+        if isinstance(missing_links, str):          # CalibrationError("calibrate empty room first")
+            missing_links, message = [], missing_links
+        self.missing_links = list(missing_links or [])
+        super().__init__(message or f"not enough data for links: {', '.join(self.missing_links)}")
+
+
+class EmptyCalibrator:
+    """Collects link scores during an empty-room window and turns them into baselines."""
+
+    def __init__(self, links: list[str], seconds: float, *, ticks_per_s: float = 10.0, min_ratio: float = 0.5):
+        self.links = list(links)
+        self.seconds = float(seconds)
+        self.ticks_per_s = float(ticks_per_s)
+        self.min_ratio = float(min_ratio)
+        self.started_at: float | None = None
+        self._scores: dict[str, list[float]] = {link: [] for link in self.links}
+        self._rates: dict[str, list[float]] = {link: [] for link in self.links}
+        self._rssi: dict[str, list[float]] = {link: [] for link in self.links}
+
+    def start(self, now: float) -> None:
+        self.started_at = now
+
+    def add(self, now: float, scores: dict[str, float | None], stats: dict[str, dict]) -> None:
+        for link in self.links:
+            score = scores.get(link)
+            if score is not None:
+                self._scores[link].append(float(score))
+            st = stats.get(link) or {}
+            if st.get("rate_hz") is not None:
+                self._rates[link].append(float(st["rate_hz"]))
+            if st.get("rssi") is not None:
+                self._rssi[link].append(float(st["rssi"]))
+
+    def is_done(self, now: float) -> bool:
+        return self.started_at is not None and now - self.started_at >= self.seconds - _TOL
+
+    def finish(self) -> dict[str, LinkBaseline]:
+        need = self.min_ratio * self.seconds * self.ticks_per_s
+        missing = [link for link in self.links if len(self._scores[link]) < need]
+        if missing:
+            raise CalibrationError(missing)
+        out: dict[str, LinkBaseline] = {}
+        for link in self.links:
+            b, s = robust_baseline(self._scores[link])
+            rate = float(statistics.median(self._rates[link])) if self._rates[link] else None
+            rssi = float(statistics.median(self._rssi[link])) if self._rssi[link] else None
+            out[link] = LinkBaseline(b=b, s=s, rate_hz=rate, rssi=rssi)
+        return out
+
+
+class CalibrationStore:
+    """Baselines + zone templates, persisted as JSON (schema version 1)."""
+
+    VERSION = 1
+
+    def __init__(self, path: str | Path = "data/calibration.json", *, links: list[str] | None = None):
+        self.path = Path(path)
+        self.links = list(links) if links else list(DEFAULT_LINKS)
+        self.empty_at: float | None = None
+        self.seconds: float | None = None
+        self.baselines: dict[str, LinkBaseline] = {}
+        self.zone_templates: dict[str, list[float]] = {}
+        self.zone_meta: dict[str, dict] = {}
+
+    def is_calibrated(self) -> bool:
+        return bool(self.links) and all(link in self.baselines for link in self.links)
+
+    def set_empty(self, baselines: dict[str, LinkBaseline], now: float, seconds: float) -> None:
+        self.baselines = dict(baselines)     # zone templates are kept
+        self.empty_at = float(now)
+        self.seconds = seconds
+
+    def set_zone_template(self, zone: str, vec: list[float], now: float, seconds: float) -> None:
+        self.zone_templates[zone] = [float(x) for x in vec]
+        self.zone_meta[zone] = {"at": float(now), "seconds": seconds}
+
+    def z(self, link: str, score: float | None, eps: float = 0.001) -> float | None:
+        bl = self.baselines.get(link)
+        if bl is None or score is None:
+            return None
+        return zscore(score, bl.b, bl.s, eps)
+
+    def to_dict(self) -> dict:
+        return {
+            "version": self.VERSION,
+            "empty_at": self.empty_at,
+            "seconds": self.seconds,
+            "links": {link: asdict(bl) for link, bl in self.baselines.items()},
+            "zones": {zone: {"template": list(vec), **self.zone_meta.get(zone, {})}
+                      for zone, vec in self.zone_templates.items()},
+        }
+
+    def load(self) -> bool:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("version") != self.VERSION:
+                return False
+            baselines = {
+                str(link): LinkBaseline(
+                    b=float(v["b"]), s=float(v["s"]),
+                    rate_hz=None if v.get("rate_hz") is None else float(v["rate_hz"]),
+                    rssi=None if v.get("rssi") is None else float(v["rssi"]),
+                )
+                for link, v in (data.get("links") or {}).items()
+            }
+            templates, meta = {}, {}
+            for zone, v in (data.get("zones") or {}).items():
+                templates[str(zone)] = [float(x) for x in v["template"]]
+                meta[str(zone)] = {"at": v.get("at"), "seconds": v.get("seconds")}
+            empty_at = data.get("empty_at")
+            empty_at = None if empty_at is None else float(empty_at)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return False
+        self.baselines = baselines
+        self.zone_templates = templates
+        self.zone_meta = meta
+        self.empty_at = empty_at
+        self.seconds = data.get("seconds")
+        return True
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        os.replace(tmp, self.path)

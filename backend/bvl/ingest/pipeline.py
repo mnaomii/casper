@@ -17,10 +17,12 @@ not die.
 
 from __future__ import annotations
 
+import asyncio
 import collections
 import importlib
 import logging
 import time
+from pathlib import Path
 from typing import Callable
 
 from bvl.ingest.parser import (
@@ -75,7 +77,38 @@ class IngestPipeline:
         self.counts: dict[str, int] = {k: 0 for k in _COUNT_KEYS}
         self.port_nodes: dict[str, int] = {}
         self.recent_logs: collections.deque = collections.deque(maxlen=200)
-        self.recorder: object | None = None      # set by A6.1
+        self.recorder: object | None = None      # RawRecorder while recording (A6.1)
+        self.recordings_dir: str | Path = "recordings"
+        self.calibration_path: str | Path = "data/calibration.json"
+        self._replay_flag: bool | None = None
+        self._replay_src = None
+        self._replay_task: asyncio.Task | None = None
+
+    # ------------------------------------------------------------------ recording (A6.1)
+    def record(self, action: str, scenario: str | None = None) -> str | None:
+        """Backend ``POST /api/control/record``: start/stop raw recording.
+
+        ``start`` returns the new file path (``ValueError`` for a bad scenario
+        name); ``stop`` returns the path that was recorded, or ``None`` if
+        nothing was recording.
+        """
+        if action == "start":
+            from bvl.ingest.recorder import RawRecorder   # local import keeps pipeline light
+
+            if self.recorder is not None:
+                self.recorder.stop()
+            rec = RawRecorder(self.recordings_dir, calibration_path=self.calibration_path)
+            path = rec.start(scenario or "")
+            self.recorder = rec
+            return str(path)
+        if action == "stop":
+            rec, self.recorder = self.recorder, None
+            if rec is None:
+                return None
+            rec.stop()
+            path = getattr(rec, "path", None)
+            return str(path) if path is not None else None
+        raise ValueError(f"unknown record action {action!r}")
 
     # ------------------------------------------------------------------ hooks
     def _hook(self, kind: str):
@@ -105,14 +138,16 @@ class IngestPipeline:
             self.counts["ignored"] += 1
             return None
 
-        if self.recorder is not None:
+        if self.recorder is not None and origin == "live":      # replayed lines are not re-recorded
             try:
                 self.recorder.write(recv_ts, port, line)
             except Exception:   # noqa: BLE001 - recording must never stop ingest
                 log.exception("recorder.write failed")
 
-        if origin == "replay":
-            pass   # A6.4: replay flagging goes here.
+        # A6.4: a replay is never presented as live. The flag stays "replay"
+        # after the file ends until a live line arrives (errs on the safe side).
+        if origin in ("replay", "live"):
+            self._set_replay(origin == "replay")
 
         rec = parse_line(line)
         if rec is None:
@@ -140,6 +175,54 @@ class IngestPipeline:
         """Feed several lines with one receive time; returns the number of parsed records."""
         ts = time.time() if recv_ts is None else recv_ts
         return sum(1 for line in lines if self.feed_line(ts, port, line, origin) is not None)
+
+    def feed_replay_line(self, recv_ts: float, port: str, line: str) -> Record | None:
+        """``on_line`` for :class:`~bvl.ingest.replay_source.ReplaySource` (A2.5)."""
+        return self.feed_line(recv_ts, port, line, origin="replay")
+
+    def _set_replay(self, flag: bool) -> None:
+        if flag == self._replay_flag:
+            return
+        self._replay_flag = flag
+        setter = getattr(self.sensing, "set_replay", None)
+        if setter is not None:
+            try:
+                setter(flag)
+            except Exception:   # noqa: BLE001
+                log.exception("sensing.set_replay failed")
+
+    # ------------------------------------------------------------------ mode (for B's IngestGlue)
+    async def set_mode(self, mode: str, file: str | None = None) -> None:
+        """Start/stop the file replay when B switches ``/api/control/mode``.
+
+        ``replay`` needs ``file`` (a raw recording) and plays it at real speed
+        through :meth:`feed_replay_line`, loading its calibration sidecar first.
+        Any other mode stops a running replay. Pausing the serial source is
+        B's side (``IngestGlue``).
+        """
+        await self.stop_replay()
+        if mode != "replay":
+            return
+        if not file:
+            raise ValueError("replay mode needs a recording file")
+        from bvl.ingest.replay_source import ReplaySource   # local import keeps pipeline light
+
+        self._replay_src = ReplaySource(file, self.feed_replay_line,
+                                        calibration_loader=getattr(self.sensing, "load_calibration", None))
+        self._set_replay(True)
+        self._replay_task = asyncio.get_running_loop().create_task(self._replay_src.run())
+
+    async def stop_replay(self) -> None:
+        src, task = self._replay_src, self._replay_task
+        self._replay_src = self._replay_task = None
+        if src is not None:
+            src.stop()
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):   # noqa: BLE001
+                pass
 
     # ------------------------------------------------------------------ routing
     def _route(self, rec: Record, recv_ts: float) -> None:
