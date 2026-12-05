@@ -86,6 +86,11 @@ class SensingEngine:
             tailgate_window_s=float(door_cfg.get("tailgate_window_s", 8.0)),
             long_crossing_s=float(door_cfg.get("long_crossing_s", 2.5)),
             off_s=float(self.cfg["z_off_s"]),
+            dominance=float(door_cfg.get("dominance", 2.0)),
+            dominant_min_s=float(door_cfg.get("dominant_min_s", 0.3)),
+            compare_s=float(door_cfg.get("compare_s", 2.0)),
+            activity_ratio=float(door_cfg.get("activity_ratio", 1.5)),
+            activity_min_delta=float(door_cfg.get("activity_min_delta", 3.0)),
         )
         self.occupancy = OccupancyTracker(self.zone_ids, presume_hold_s=float(self.cfg.get("presume_hold_s", 120.0)))
         zones_cfg = room_cfg.get("zones") or {}
@@ -189,7 +194,7 @@ class SensingEngine:
         ml_zone = self.ml.zone_label() if self.ml is not None else None
         res = self.classifier.update(z_by_link, now, ml_zone=ml_zone)
         self._confirmed_zone = res.confirmed
-        for cross in self.door.update(self._active, now):
+        for cross in self.door.update(self._active, now, z=z_by_link):
             zone_events = self.occupancy.on_cross(cross.direction, now)
             data = {"direction": cross.direction, "confidence": round(float(cross.confidence), 2),
                     "occupancy_after": int(self.occupancy.count), "long_crossing": bool(cross.long_crossing)}
