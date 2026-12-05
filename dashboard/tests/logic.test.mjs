@@ -23,7 +23,7 @@ test("agentStatus", () => {
   assert.equal(agentStatus({connected: true}), "connected");
 });
 
-import {isLogEvent, logSays, roomSays, checkMark} from "../js/logic.js";
+import {isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "../js/logic.js";
 test("logSays", () => {
   assert.equal(logSays({type: "badge.swipe", data: {holder: "Ana", authorized: false}}), "Badge: Ana (denied)");
   assert.equal(logSays({type: "auth.unlock", host: "DESK-01", data: {user: "ana"}}), "Unlock DESK-01 (ana)");
@@ -55,4 +55,16 @@ test("checkMark", () => {
   assert.equal(checkMark(bcEv({zone: "desk", body: true, sensing: "ok"})).kind, "ok");
   assert.equal(checkMark(bcEv({zone: "desk", body: false, sensing: "ok"})).mark, "—");
   assert.equal(checkMark({type: "badge.swipe", ts: 100, data: {}}, new Map(), [{type: "door.cross", ts: 101, data: {direction: "in"}}]).kind, "ok");
+});
+test("buildEvidenceMap + bad precedence", () => {
+  const m = buildEvidenceMap([{id: "e_al", type: "alert.login_no_body", related: ["e_a"]}, {id: "e_x", type: "auth.attempt", related: ["e_b"]}]);
+  assert.deepEqual(m.get("e_a"), {alertId: "e_al", alertType: "alert.login_no_body"});
+  assert.equal(m.has("e_b"), false);
+  const ev = {id: "e_a", type: "auth.attempt", ts: 1, data: {body_check: {zone: "desk", body: true, sensing: "ok"}}};
+  const c = checkMark(ev, m);
+  assert.equal(c.kind, "bad");
+  assert.equal(c.mark, "✗");
+  assert.equal(c.label, "login_no_body");
+  assert.equal(c.alertId, "e_al");
+  assert.equal(checkMark({...ev, id: "e_z", data: {body_check: {zone: "desk", body: true, sensing: "blinded"}}}, m).kind, "warn");
 });
