@@ -33,3 +33,7 @@ initCsfStrip();
 connectWs();
 
 initControls(say);
+
+if (new URLSearchParams(location.search).get("dev") === "1") {
+  import("./js/devpanel.js").then((m) => m.initDevPanel());
+}
