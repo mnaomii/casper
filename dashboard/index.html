@@ -1,1 +1,63 @@
-<!doctype html><title>BVL</title><!--BVL_TOKEN_SCRIPT-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BODY-vs-LOGS</title>
+<!--BVL_TOKEN_SCRIPT-->
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header id="topbar">
+  <strong>BODY-vs-LOGS</strong>
+  <span id="mode-badge"></span>
+  <span id="nodes-status"></span>
+  <span id="agent-status"></span>
+  <span id="armed-toggle"></span>
+  <span id="sensing-status"></span>
+  <span id="conn-status">offline</span>
+  <span id="audit-status"></span>
+  <a id="link-sensing" href="sensing.html">Sensing</a>
+  <a id="link-preflight" href="preflight.html">Preflight</a>
+  <a id="link-report" href="/api/report">Report</a>
+</header>
+<div id="csf-strip">
+  <span id="csf-GV" class="csf-tile">GV</span>
+  <span id="csf-ID" class="csf-tile">ID</span>
+  <span id="csf-PR" class="csf-tile">PR</span>
+  <span id="csf-DE" class="csf-tile">DE</span>
+  <span id="csf-RS" class="csf-tile">RS</span>
+  <span id="csf-RC" class="csf-tile">RC</span>
+</div>
+<main>
+  <section id="map-panel">
+    <svg id="floor-map" viewBox="0 0 800 600"></svg>
+    <div id="occupancy"></div>
+  </section>
+  <section id="right-col">
+    <div id="alert-card"><h2 id="alert-title">No active alert</h2></div>
+    <div id="tabs">
+      <button id="tab-timeline" type="button">Timeline</button>
+      <button id="tab-logsvsbody" type="button">Logs vs Body</button>
+    </div>
+    <div id="panel-timeline">
+      <div id="timeline-filters">
+        <button type="button" class="chip-filter" data-layer="physical">physical</button>
+        <button type="button" class="chip-filter" data-layer="digital">digital</button>
+        <button type="button" class="chip-filter" data-layer="radio">radio</button>
+        <button type="button" class="chip-filter" data-layer="response">response</button>
+      </div>
+      <ul id="timeline"></ul>
+    </div>
+    <div id="panel-logsvsbody" hidden>
+      <div id="lvb-filters"></div>
+      <table id="lvb-table"><tbody id="lvb-body"></tbody></table>
+    </div>
+  </section>
+</main>
+<footer id="controls">
+  <button id="btn-lock-desk01" type="button">Lock DESK-01</button>
+</footer>
+<div id="toast" role="status"></div>
+</body>
+</html>
