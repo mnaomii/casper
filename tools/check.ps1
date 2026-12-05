@@ -12,8 +12,8 @@ function Stop-OnFail($what) {
 }
 
 Write-Host "== .env not tracked"
-git ls-files --error-unmatch .env 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) { Write-Host ".env is tracked by git"; exit 1 }
+# no --error-unmatch: its stderr is a terminating error in Windows PowerShell 5.1 under "Stop"
+if (git ls-files .env) { Write-Host ".env is tracked by git"; exit 1 }
 
 Write-Host "== pytest"
 & $py -m pytest
@@ -59,13 +59,16 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 
 Write-Host "== scenarios"
 $port = & $py -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"
+# remember the caller's values: a script run in an open shell would otherwise leave the dummy token behind
+$savedEnv = @{}; foreach ($k in "BVL_TOKEN", "BVL_SALT", "BVL_START_MODE") { $savedEnv[$k] = [Environment]::GetEnvironmentVariable($k) }
 $env:BVL_TOKEN = "check-token"; $env:BVL_SALT = "check-salt"; $env:BVL_START_MODE = "sim"
 $backend = Start-Process $py -ArgumentList "-m uvicorn app:app --app-dir backend --host 127.0.0.1 --port $port" -PassThru -WindowStyle Hidden
 try {
-    & $py tools\ciun_scenarios.py --base "http://127.0.0.1:$port"
+    & $py tools\ci\run_scenarios.py --base "http://127.0.0.1:$port"
     $rc = $LASTEXITCODE
 } finally {
     Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue
+    foreach ($k in $savedEnv.Keys) { [Environment]::SetEnvironmentVariable($k, $savedEnv[$k]) }
 }
 if ($rc -ne 0) { Write-Host "FAILED: run_scenarios.py"; exit 1 }
 
