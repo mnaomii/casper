@@ -347,9 +347,10 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
     agent.register_command("lock", cmd_lock)
     agent.register_command("suspend", _pid_cmd(lambda pid: procctl.suspend_pid(pid, os.getpid())))
     agent.register_command("resume", _pid_cmd(procctl.resume_pid))
-    agent.isolation = isolation.Isolation(cfg["soc_ip"])
-    agent.register_command("isolate", agent.isolation.isolate)
-    agent.register_command("release", agent.isolation.release)
+    iso = agent.isolation = isolation.Isolation(cfg["soc_ip"], host=cfg["host"])
+    agent.register_command("isolate", iso.isolate)
+    agent.register_command("release", iso.release)
+    agent.add_ticker("failsafe", lambda: iso.failsafe_tick(cfg["isolation_failsafe_min"], agent.emit), 1.0)
     sm = session_monitor.SessionMonitor(cfg["host"], cfg["user"], agent.emit, lambda: agent.last_lock_cmd_ts)
     agent.add_ticker("session", sm.tick, 0.5)
     module_loader.register_modules(

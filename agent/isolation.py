@@ -13,12 +13,16 @@ from __future__ import annotations
 import datetime as _dt
 import ipaddress
 import json
+import logging
 import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+
+log = logging.getLogger("agent.isolation")
 
 if str(Path(__file__).resolve().parent) not in sys.path:  # flat agent modules (`import procctl`)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,6 +31,7 @@ import procctl  # noqa: E402
 
 STATE_PATH = Path(__file__).resolve().parent / "state.json"  # runtime file, never committed
 PROFILES = ("Domain", "Private", "Public")
+FAILSAFE_RETRY_S = 60.0  # wait before retrying a failsafe release that failed
 ENABLED_VALUES = {"True", "False"}
 ACTION_VALUES = {"Allow", "Block", "NotConfigured"}
 SOC_PORT = 8000
@@ -119,12 +124,15 @@ def restore_script(profiles: list[dict]) -> tuple[str, list[str]]:
 
 class Isolation:
     def __init__(self, soc_ip: str, state_path: Path = STATE_PATH, runner=run_ps, probe=tcp_reachable,
-                 clock=time.time) -> None:
+                 clock=time.time, host: str = "") -> None:
         self.soc_ip = str(ipaddress.IPv4Address(str(soc_ip).strip()))  # ValueError on anything else
         self.state_path = Path(state_path)
         self.runner = runner
         self.probe = probe
         self.clock = clock
+        self.host = host
+        self._lock = threading.RLock()  # isolate / release / failsafe never interleave
+        self._failsafe_retry_at = 0.0
 
     # ------------------------------------------------------------ state file
     def _read_state(self) -> dict:
@@ -162,6 +170,10 @@ class Isolation:
 
     # --------------------------------------------------------------- isolate
     def isolate(self, args: dict) -> tuple[bool, str]:
+        with self._lock:
+            return self._isolate(args)
+
+    def _isolate(self, args: dict) -> tuple[bool, str]:
         args = args if isinstance(args, dict) else {}
         state = self._read_state()
         if state.get("isolated_at") is not None:
@@ -245,6 +257,10 @@ class Isolation:
 
     def release(self, args: dict) -> tuple[bool, str]:
         """Restore the saved firewall state (card C1.6). Idempotent; only depends on state.json."""
+        with self._lock:
+            return self._release(args)
+
+    def _release(self, args: dict) -> tuple[bool, str]:
         args = args if isinstance(args, dict) else {}
         resume = args.get("resume_suspended") is True
         state = self._read_state()
@@ -279,3 +295,30 @@ class Isolation:
         if resumed:
             detail += f", resumed pids {resumed}"
         return True, detail
+
+    # -------------------------------------------------------------- failsafe
+    def failsafe_tick(self, failsafe_min: float, emit) -> None:
+        """Auto-release an isolation older than failsafe_min minutes (card C1.7, contract §17).
+
+        Based on isolated_at in state.json, so it also fires after an agent restart.
+        """
+        with self._lock:
+            isolated_at = self._read_state().get("isolated_at")
+            if isolated_at is None:
+                return
+            now = self.clock()
+            try:
+                age = now - float(isolated_at)
+            except (TypeError, ValueError):
+                age = float("inf")  # unreadable timestamp: release rather than strand the laptop
+            if age < float(failsafe_min) * 60 or now < self._failsafe_retry_at:
+                return
+            log.warning("FAILSAFE: isolation older than %g min, releasing", failsafe_min)
+            ok, detail = self._release({"resume_suspended": True})
+            self._failsafe_retry_at = 0.0 if ok else now + FAILSAFE_RETRY_S
+        emit({
+            "type": "response.release", "severity": "info" if ok else "medium", "layer": "response",
+            "title": f"Failsafe released {self.host} after {failsafe_min:g} min",
+            "data": {"host": self.host, "ok": ok, "detail": detail, "cmd_id": None, "by": "failsafe",
+                     "csf": ["RC.RP"]},
+        })
