@@ -1,5 +1,6 @@
 // bvl_csi: Wi-Fi STA (never connected) + ESP-NOW broadcast probes on a fixed channel and PHY rate (card A1.3),
-// CSI capture + node MAC table, CSI lines formatted in a task, never in the callback (card A1.4).
+// CSI capture + node MAC table, CSI lines formatted in a task, never in the callback (card A1.4),
+// relay delivery hooks for CONFIG_BVL_RELAY_MODE (card A1.11, see bvl_relay.c).
 // Structure follows esp-csi `csi_send` (Apache-2.0). Callbacks only touch counters: no printing.
 // Verify API names against the installed ESP-IDF (written without a toolchain).
 #include "bvl_csi.h"
@@ -10,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bvl_csi_priv.h"
 #include "bvl_io.h"
 #include "esp_event.h"
 #include "esp_idf_version.h"
@@ -50,14 +52,7 @@ static bvl_node_t s_nodes[4];
 #define FMT_TASK_STACK 4096
 #define FMT_TASK_PRIO 18            // below the Wi-Fi task
 typedef struct {
-    int8_t src;
-    int32_t seq;
-    int8_t rssi;
-    int8_t noise_floor;
-    uint8_t rate, sig_mode, mcs, cwb, channel;
-    uint32_t ts_us;
-    uint8_t first_word_invalid;
-    uint16_t len;
+    bvl_csi_fields_t f;
     uint8_t buf[CONFIG_BVL_CSI_OUT_BYTES];
 } csi_item_t;
 static QueueHandle_t s_csi_q;
@@ -86,12 +81,14 @@ static void log_err(const char *what, esp_err_t err)
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
 static void on_sent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status)
 {
-    (void)tx_info;
+    const uint8_t *mac = tx_info ? tx_info->des_addr : NULL;
 #else
 static void on_sent(const uint8_t *mac, esp_now_send_status_t status)
 {
-    (void)mac;
 #endif
+    if (mac != NULL && memcmp(mac, BROADCAST, 6) != 0) {
+        return;                     // A1.11 relay unicast, not a probe
+    }
     if (status == ESP_NOW_SEND_SUCCESS) {
         atomic_fetch_add(&s_tx_ok, 1);
     } else {
@@ -101,7 +98,12 @@ static void on_sent(const uint8_t *mac, esp_now_send_status_t status)
 
 static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
-    (void)info;
+#if CONFIG_BVL_RELAY_MODE
+    if (bvl_relay_is_frame(data, len)) {
+        bvl_relay_on_recv(data, len);   // copy + queue only
+        return;
+    }
+#endif
     if (len != (int)sizeof(bvl_probe_t) || data == NULL) {
         return;
     }
@@ -128,6 +130,18 @@ static int node_for_mac(const uint8_t *mac)
     return -1;
 }
 
+bool bvl_csi_node_mac(uint8_t id, uint8_t mac[6])
+{
+    if (id > 3 || !s_nodes[id].known) {
+        return false;
+    }
+    memcpy(mac, s_nodes[id].mac, 6);
+    return true;
+}
+
+// ESP-NOW body starts 15 bytes into the action-frame payload (esp-csi csi_recv reads it there).
+#define ESPNOW_BODY_OFFSET 15
+
 // CSI callback: copy and queue only (runs in the Wi-Fi task).
 static void on_csi(void *ctx, wifi_csi_info_t *info)
 {
@@ -141,26 +155,37 @@ static void on_csi(void *ctx, wifi_csi_info_t *info)
         atomic_fetch_add(&s_drop_unknown, 1);
         return;
     }
-    const wifi_pkt_rx_ctrl_t *rx = &info->rx_ctrl;
-    item.src = (int8_t)src;
-    item.seq = (int32_t)s_nodes[src].last_seq;
-    item.rssi = rx->rssi;
-    item.noise_floor = rx->noise_floor;
-    item.rate = rx->rate;
-#if CONFIG_SOC_WIFI_HE_SUPPORT
-    item.sig_mode = 0;              // HE chips (C5/C6) report these differently: 0 = not available
-    item.mcs = 0;
-    item.cwb = 0;
-#else
-    item.sig_mode = rx->sig_mode;
-    item.mcs = rx->mcs;
-    item.cwb = rx->cwb;
+    int32_t seq = (int32_t)s_nodes[src].last_seq;
+#if CONFIG_BVL_RELAY_MODE
+    // Relay frames come from known MACs too: only our probes may produce CSI lines (A1.11).
+    if (info->payload == NULL || info->payload_len < ESPNOW_BODY_OFFSET + sizeof(bvl_probe_t) ||
+        memcmp(info->payload + ESPNOW_BODY_OFFSET, "BVL1", 4) != 0) {
+        return;
+    }
+    bvl_probe_t probe;
+    memcpy(&probe, info->payload + ESPNOW_BODY_OFFSET, sizeof probe);
+    seq = (int32_t)probe.seq;
 #endif
-    item.channel = rx->channel;
-    item.ts_us = rx->timestamp;
-    item.first_word_invalid = info->first_word_invalid ? 1 : 0;
-    item.len = info->len < CONFIG_BVL_CSI_OUT_BYTES ? info->len : CONFIG_BVL_CSI_OUT_BYTES;
-    memcpy(item.buf, info->buf, item.len);
+    const wifi_pkt_rx_ctrl_t *rx = &info->rx_ctrl;
+    item.f.src = (int8_t)src;
+    item.f.seq = seq;
+    item.f.rssi = rx->rssi;
+    item.f.noise_floor = rx->noise_floor;
+    item.f.rate = rx->rate;
+#if CONFIG_SOC_WIFI_HE_SUPPORT
+    item.f.sig_mode = 0;            // HE chips (C5/C6/C61) have no sig_mode/mcs/cwb in rx_ctrl: 0
+    item.f.mcs = 0;
+    item.f.cwb = 0;
+#else
+    item.f.sig_mode = rx->sig_mode;
+    item.f.mcs = rx->mcs;
+    item.f.cwb = rx->cwb;
+#endif
+    item.f.channel = rx->channel;
+    item.f.ts_us = rx->timestamp;
+    item.f.first_word_invalid = info->first_word_invalid ? 1 : 0;
+    item.f.len = info->len < CONFIG_BVL_CSI_OUT_BYTES ? info->len : CONFIG_BVL_CSI_OUT_BYTES;
+    memcpy(item.buf, info->buf, item.f.len);
     if (xQueueSend(s_csi_q, &item, 0) != pdTRUE) {
         atomic_fetch_add(&s_drop_queue, 1);
     }
@@ -208,27 +233,42 @@ static void hb_task(void *arg)
     }
 }
 
-// Formats CSI lines (contract §10.2) outside the callback; reports drops every 5 s.
+// `CSI,<node>,<src>,<seq>,<rssi>,<nf>,<rate>,<sig_mode>,<mcs>,<cwb>,<ch>,<ts_us>,<fwi>,<len>,<hex>`
+// (contract §10.2). Shared by the local formatter and node 0's relay receiver, so relayed lines are
+// byte-identical to direct ones.
+int bvl_csi_format(char *line, size_t cap, unsigned node, const bvl_csi_fields_t *f, const uint8_t *raw)
+{
+    static const char HEX[] = "0123456789abcdef";
+    int n = snprintf(line, cap, "CSI,%u,%d,%ld,%d,%d,%u,%u,%u,%u,%u,%lu,%u,%u,", node, (int)f->src,
+                     (long)f->seq, (int)f->rssi, (int)f->noise_floor, f->rate, f->sig_mode, f->mcs, f->cwb,
+                     f->channel, (unsigned long)f->ts_us, f->first_word_invalid, f->len);
+    if (n <= 0 || (size_t)n + 2u * f->len >= cap) {
+        return -1;
+    }
+    for (uint16_t i = 0; i < f->len; i++) {
+        line[n++] = HEX[raw[i] >> 4];
+        line[n++] = HEX[raw[i] & 0x0F];
+    }
+    line[n] = '\0';
+    return n;
+}
+
+// Formats CSI lines outside the callback (or relays them in binary, A1.11); reports drops every 5 s.
 static void csi_fmt_task(void *arg)
 {
     (void)arg;
     static csi_item_t it;
     static char line[BVL_LINE_MAX];
-    static const char HEX[] = "0123456789abcdef";
     uint32_t rep_unknown = 0, rep_queue = 0;
     TickType_t next_report = xTaskGetTickCount() + pdMS_TO_TICKS(5000);
     for (;;) {
         if (xQueueReceive(s_csi_q, &it, pdMS_TO_TICKS(500)) == pdTRUE) {
-            int n = snprintf(line, sizeof line, "CSI,%u,%d,%ld,%d,%d,%u,%u,%u,%u,%u,%lu,%u,%u,",
-                             (unsigned)bvl_node_id(), (int)it.src, (long)it.seq, (int)it.rssi,
-                             (int)it.noise_floor, it.rate, it.sig_mode, it.mcs, it.cwb, it.channel,
-                             (unsigned long)it.ts_us, it.first_word_invalid, it.len);
-            if (n > 0 && (size_t)n + 2u * it.len < sizeof line) {
-                for (uint16_t i = 0; i < it.len; i++) {
-                    line[n++] = HEX[it.buf[i] >> 4];
-                    line[n++] = HEX[it.buf[i] & 0x0F];
-                }
-                line[n] = '\0';
+#if CONFIG_BVL_RELAY_MODE
+            if (bvl_relay_send_csi(&it.f, it.buf)) {
+                continue;               // nodes 1..3: sent to node 0 in binary form
+            }
+#endif
+            if (bvl_csi_format(line, sizeof line, bvl_node_id(), &it.f, it.buf) > 0) {
                 bvl_out_line(line);
             } else {
                 atomic_fetch_add(&s_drop_queue, 1);     // line would not fit BVL_LINE_MAX
@@ -250,19 +290,35 @@ static void csi_fmt_task(void *arg)
 
 static esp_err_t csi_start(void)
 {
-#if CONFIG_SOC_WIFI_HE_SUPPORT
-    // C5/C6: struct differs; fields as in esp-csi csi_recv (NOT verified on hardware, see docs/hardware.md).
+#if CONFIG_IDF_TARGET_ESP32C5 || CONFIG_IDF_TARGET_ESP32C61
+    // As esp-csi csi_recv (master 8633d67152, see docs/hardware.md `## esp-csi notes`).
     wifi_csi_config_t csi = {
         .enable = true,
-        .acquire_csi_legacy = true,
+        .acquire_csi_legacy = false,
+        .acquire_csi_force_lltf = 0,
         .acquire_csi_ht20 = true,
-        .acquire_csi_ht40 = false,
+        .acquire_csi_ht40 = true,
+        .acquire_csi_vht = false,
         .acquire_csi_su = false,
         .acquire_csi_mu = false,
         .acquire_csi_dcm = false,
         .acquire_csi_beamformed = false,
-        .acquire_csi_he_stbc = 0,
+        .acquire_csi_he_stbc_mode = 2,
         .val_scale_cfg = 0,
+        .dump_ack_en = false,
+    };
+#elif CONFIG_IDF_TARGET_ESP32C6
+    wifi_csi_config_t csi = {
+        .enable = true,
+        .acquire_csi_legacy = false,
+        .acquire_csi_ht20 = true,
+        .acquire_csi_ht40 = true,
+        .acquire_csi_su = true,
+        .acquire_csi_mu = true,
+        .acquire_csi_dcm = true,
+        .acquire_csi_beamformed = true,
+        .acquire_csi_he_stbc = 2,
+        .val_scale_cfg = false,
         .dump_ack_en = false,
     };
 #else
@@ -298,8 +354,11 @@ static void cmd_rate(const char *arg)
         bvl_reply_nak(cmd, "bad_arg");
         return;
     }
-    bvl_csi_set_rate((uint16_t)hz);
     snprintf(cmd, sizeof cmd, "RATE %ld", hz);
+#if CONFIG_BVL_RELAY_MODE
+    bvl_relay_forward_cmd(BVL_RELAY_ALL, cmd);   // node 0 only (no-op on 1..3): same rate on every node
+#endif
+    bvl_csi_set_rate((uint16_t)hz);
     bvl_reply_ack(cmd);
 }
 
@@ -342,6 +401,15 @@ static void cmd_ch(const char *arg)
         bvl_reply_nak(cmd, "bad_arg");
         return;
     }
+#if CONFIG_BVL_RELAY_MODE
+    // Node 0 tells nodes 1..3 first, while everyone is still on the old channel, then switches itself.
+    if (bvl_node_id() == 0) {
+        char fwd[16];
+        snprintf(fwd, sizeof fwd, "CH %ld", c);
+        bvl_relay_forward_cmd(BVL_RELAY_ALL, fwd);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+#endif
     esp_err_t err = esp_wifi_set_channel((uint8_t)c, WIFI_SECOND_CHAN_NONE);
     if (err != ESP_OK) {
         bvl_reply_nak(cmd, esp_err_to_name(err));
@@ -356,10 +424,39 @@ static void cmd_ch(const char *arg)
     bvl_reply_ack(cmd);
 }
 
+#if CONFIG_BVL_RELAY_MODE
+// TO <n> <cmd> (A1.11, node 0 only): send one command line to node n (1..3) over the relay,
+// e.g. `TO 2 PING`, `TO 3 RATE 20`. The ACK/NAK comes back from node n itself.
+static void cmd_to(const char *arg)
+{
+    char cmd[BVL_LINE_MAX];
+    snprintf(cmd, sizeof cmd, "TO %s", arg);
+    if (bvl_node_id() != 0) {
+        bvl_reply_nak(cmd, "not_node0");
+        return;
+    }
+    char *end = NULL;
+    long n = strtol(arg, &end, 10);
+    if (end == NULL || end == arg || *end != ' ' || n < 1 || n > 3) {
+        bvl_reply_nak(cmd, "bad_arg");
+        return;
+    }
+    while (*end == ' ') {
+        end++;
+    }
+    if (*end == '\0') {
+        bvl_reply_nak(cmd, "bad_arg");
+        return;
+    }
+    bvl_relay_forward_cmd((uint8_t)n, end);
+    bvl_reply_ack(cmd);
+}
+#endif
+
 // ------------------------------------------------------------------ start
 static esp_err_t set_phy_rate(void)
 {
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 3, 0)   // present in v5.3, v5.4, v5.5 esp_now.h
     esp_now_rate_config_t rate = {
         .phymode = WIFI_PHY_MODE_HT20,
         .rate = WIFI_PHY_RATE_MCS0_LGI,
@@ -412,6 +509,10 @@ esp_err_t bvl_csi_start(void)
         log_err("espnow_rate", err);
     }
 
+#if CONFIG_BVL_RELAY_MODE
+    bvl_relay_start();              // nodes 1..3: output hook to node 0; node 0: relay receiver (A1.11)
+#endif
+
     s_csi_q = xQueueCreate(CSI_QUEUE_LEN, sizeof(csi_item_t));
     if (s_csi_q == NULL) {
         log_err("csi_queue", ESP_ERR_NO_MEM);
@@ -425,6 +526,9 @@ esp_err_t bvl_csi_start(void)
 
     bvl_io_register_command("RATE", cmd_rate);
     bvl_io_register_command("CH", cmd_ch);
+#if CONFIG_BVL_RELAY_MODE
+    bvl_io_register_command("TO", cmd_to);
+#endif
     xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
     xTaskCreate(hb_task, "bvl_hb", HB_TASK_STACK, NULL, HB_TASK_PRIO, NULL);
     return ESP_OK;

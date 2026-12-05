@@ -41,6 +41,7 @@ static QueueHandle_t s_out_q;
 static atomic_uint s_dropped;
 static uint8_t s_node_id;
 static bool s_started;
+static volatile bvl_out_hook_t s_out_hook;   // A1.11 relay: consumes lines instead of the console
 
 typedef struct {
     char name[CMD_NAME_MAX];
@@ -81,6 +82,23 @@ static void console_write(const char *s, size_t len)
 #endif
 }
 
+void bvl_io_set_output_hook(bvl_out_hook_t hook)
+{
+    s_out_hook = hook;
+}
+
+// Final step for one line (no '\n' in `line`, room for one more char): relay hook first, else console.
+static void emit_final(char *line)
+{
+    bvl_out_hook_t hook = s_out_hook;
+    if (hook != NULL && hook(line)) {
+        return;
+    }
+    size_t len = strnlen(line, BVL_LINE_MAX - 1);
+    line[len] = '\n';
+    console_write(line, len + 1);
+}
+
 static void out_task(void *arg)
 {
     (void)arg;
@@ -93,14 +111,13 @@ static void out_task(void *arg)
         uint32_t dropped = bvl_io_dropped();
         if (dropped != reported) {
             char warn[64];
-            int n = snprintf(warn, sizeof warn, "LOG,%u,W,dropped %lu\n", (unsigned)s_node_id,
-                             (unsigned long)(dropped - reported));
-            console_write(warn, (size_t)n);
+            snprintf(warn, sizeof warn - 1, "LOG,%u,W,dropped %lu", (unsigned)s_node_id,
+                     (unsigned long)(dropped - reported));
+            emit_final(warn);
             reported = dropped;
         }
-        size_t len = strnlen(line, BVL_LINE_MAX - 1);
-        line[len] = '\n';
-        console_write(line, len + 1);
+        line[BVL_LINE_MAX - 1] = '\0';
+        emit_final(line);
     }
 }
 
@@ -265,6 +282,17 @@ static void handle_line(char *line)
         }
         bvl_reply_nak(line, "unknown");
     }
+}
+
+void bvl_io_exec(const char *line)
+{
+    char buf[BVL_LINE_MAX];
+    if (line == NULL) {
+        return;
+    }
+    strncpy(buf, line, BVL_LINE_MAX - 1);
+    buf[BVL_LINE_MAX - 1] = '\0';
+    handle_line(buf);
 }
 
 static int console_read_byte(void)

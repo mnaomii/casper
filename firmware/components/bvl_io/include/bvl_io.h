@@ -1,6 +1,7 @@
 // Serial line output, console commands and node id (contract §10.1, §10.3, §10.4).
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -20,6 +21,15 @@ esp_err_t bvl_io_register_command(const char *name, bvl_cmd_handler_t h);   // u
 void      bvl_reply_ack(const char *cmdline);                     // LOG,<node>,I,ACK <cmdline>
 void      bvl_reply_nak(const char *cmdline, const char *reason); // LOG,<node>,E,NAK <cmdline> <reason>
 uint32_t  bvl_io_dropped(void);                                   // lines dropped because the queue was full
+
+// A1.11 relay: called by the output task for every line (no '\n'); return true if the hook consumed it
+// (then it is not written to the console). NULL = console only.
+typedef bool (*bvl_out_hook_t)(const char *line);
+void      bvl_io_set_output_hook(bvl_out_hook_t hook);
+
+// Runs one command line as if it was typed on the console (A1.11: commands relayed by node 0).
+// Call from a normal task, never from a Wi-Fi callback (handlers may sleep or restart).
+void      bvl_io_exec(const char *line);
 
 #ifdef __cplusplus
 }
