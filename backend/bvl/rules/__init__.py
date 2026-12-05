@@ -6,6 +6,7 @@ import logging
 _RULE_TABLE = [
     ("tamper", "TamperRule"),             # A
     ("usb_vs_body", "UsbVsBodyRule"),       # D
+    ("login_vs_body", "LoginVsBodyRule"),   # C
 ]
 
 RULES = []
