@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Casper icon, flat orange">
+<rect width="512" height="512" rx="116" fill="#EE6A2C"/>
+<path d="M148 368V212A108 108 0 0 1 364 212V368Q337 432 310 368T256 368T202 368T148 368Z" fill="#ffffff"/>
+<path d="M64 368H148M364 368H448" stroke="#FFC9A8" stroke-width="22" stroke-linecap="round" fill="none" opacity="0.55"/>
+</svg>
