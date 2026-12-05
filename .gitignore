@@ -11,3 +11,4 @@ firmware/sdkconfig.old
 .pytest_cache/
 .ruff_cache/
 node_modules/
+smoke.png

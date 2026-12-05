@@ -1,0 +1,87 @@
+import {store, onEvent} from "./store.js";
+import {showAlert} from "./alertcard.js";
+import {hhmmss, isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "./logic.js";
+
+const MAX_ROWS = 300;
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+export function initLogsVsBody() {
+  const body = $("#lvb-body");
+  const filters = $("#lvb-filters");
+  const bAll = el("button", "chip-filter", "All");
+  const bSus = el("button", "chip-filter", "Suspicious");
+  const sel = el("select");
+  bAll.id = "lvb-filter-all";
+  bSus.id = "lvb-filter-suspicious";
+  sel.id = "lvb-filter-host";
+  sel.append(new Option("All hosts", ""));
+  filters.replaceChildren(bAll, bSus, sel);
+  const hosts = new Set();
+  let onlySus = false;
+  let picked = null;
+
+  const render = () => {
+    const evs = store.events;
+    const rows = [];
+    const evidence = buildEvidenceMap(evs);
+    for (let i = evs.length - 1; i >= 0 && rows.length < MAX_ROWS; i--) {
+      const ev = evs[i];
+      if (!isLogEvent(ev)) continue;
+      if (sel.value && ev.host !== sel.value) continue;
+      const c = checkMark(ev, evidence, evs);
+      if (onlySus && c.kind !== "bad") continue;
+      const tr = el("tr", `lvb-row check-${c.kind}`);
+      tr.dataset.eventId = ev.id;
+      tr.dataset.host = ev.host || "";
+      tr.append(el("td", "lvb-time", hhmmss(ev.ts)), el("td", "lvb-log", logSays(ev)),
+        el("td", "lvb-room", roomSays(ev, evs)), el("td", "lvb-check", c.label ? `${c.mark} ${c.label}` : c.mark));
+      if (c.kind === "bad") { tr.dataset.alertId = c.alertId; tr.dataset.alertType = c.alertType;
+        tr.tabIndex = 0;
+        if (ev.id === picked) {
+          const a = el("a", "", "Report");
+          a.id = "lvb-open-report";
+          a.href = `/api/report/${encodeURIComponent(c.alertId)}`;
+          a.target = "_blank";
+          a.rel = "noopener";
+          tr.querySelector(".lvb-check").append(" ", a);
+        }
+      }
+      rows.push(tr);
+    }
+    body.replaceChildren(...rows);
+  };
+  const seen = (ev) => {
+    if (ev.host && !hosts.has(ev.host)) { hosts.add(ev.host); sel.append(new Option(ev.host, ev.host)); }
+  };
+  store.events.forEach(seen);
+  onEvent((ev) => { seen(ev); render(); });
+  bAll.onclick = () => { onlySus = false; render(); };
+  bSus.onclick = () => { onlySus = true; render(); };
+  sel.onchange = render;
+  const pick = (e) => {
+    const tr = e.target.closest("tr.check-bad");
+    if (!tr || e.target.closest("a")) return;
+    picked = tr.dataset.eventId;
+    showAlert(tr.dataset.alertId);
+    render();
+  };
+  body.onclick = pick;
+  body.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } };
+
+  const show = (which) => {
+    for (const n of ["timeline", "logsvsbody"]) {
+      $(`#panel-${n}`).hidden = n !== which;
+      $(`#tab-${n}`).setAttribute("aria-selected", String(n === which));
+    }
+  };
+  $("#tab-timeline").onclick = () => show("timeline");
+  $("#tab-logsvsbody").onclick = () => show("logsvsbody");
+  show("timeline");
+  render();
+}

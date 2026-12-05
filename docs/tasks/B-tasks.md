@@ -883,7 +883,7 @@ README badge (exact): `![CI](https://github.com/mnaomii/polihack-v20/actions/wor
 Run the scripts.
 
 ### HUMAN steps
-Repo admin, GitHub web UI: Settings → Branches → Add rule for `main` → check "Require status checks to pass before merging" and select `test`, `lint`, `dashboard` → Save. (Do NOT enable auto-merge or any deploy; R9.) Tell the team in chat when done.
+Repo admin, GitHub web UI: Settings → Branches → Add rule for `main` → check "Require status checks to pass before merging" and select `test`, `lint`, `dashboard` → Save. (Auto-merge is allowed and expected; do NOT add any deploy; R9.) Tell the team in chat when done.
 
 ### Out of scope
 Scenario and contract checks (added by B6.5/B6.6).
