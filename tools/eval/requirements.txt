@@ -1,0 +1,2 @@
+# A7.2 evaluation extras (chart). Not pinned to an installed version: matplotlib was not installed on the machine that wrote this.
+matplotlib>=3.8

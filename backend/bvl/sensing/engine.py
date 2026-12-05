@@ -1,0 +1,344 @@
+"""SensingEngine: the object B wires into the backend (cards A3.6a, A3.6b).
+
+Core (A3.6a): ingests CSI/HB/MMW records, computes per-link scores,
+z-scores and active flags, runs the empty-room calibration, tracks nodes and
+returns the sensing part of the room state (contract §14).
+
+Full (A3.6b): every tick also runs the zone classifier, the door state
+machine and the occupancy tracker, and emits ``zone.enter``, ``zone.exit``
+and ``door.cross`` events (contract §11.2).
+
+Time comes only from ``recv_ts`` (records) and ``now`` (ticks); this class
+never reads the wall clock, so it is replayable and testable.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+from bvl.ingest.csi_decode import decode_csi
+from bvl.ingest.parser import CsiRecord, HbRecord, MmwRecord
+from bvl.sensing.calibration import (
+    CalibrationError,
+    CalibrationStore,
+    EmptyCalibrator,
+    HysteresisBank,
+)
+from bvl.sensing.csi import CsiLinkTracker
+from bvl.sensing.door import DoorStateMachine
+from bvl.sensing.occupancy import OccupancyTracker, ZoneEvent
+from bvl.sensing.zones import ZONES, ZoneCalibrator, ZoneClassifier, features
+
+log = logging.getLogger("bvl.sensing")
+
+DEFAULT_LINKS = ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"]
+DEFAULT_ZONES = ["door", "desk", "workbench", "rack"]
+SENSING_DEFAULTS = {
+    "window_s": 1.0, "z_on": 5.0, "z_off": 3.0, "z_on_s": 0.3, "z_off_s": 1.5,
+    "eps": 0.001, "hampel": False, "node_online_s": 2.0,
+    "zone_gate_sum": 8.0, "zone_min_similarity": 0.7, "zone_hold_s": 0.5,
+}
+TICKS_PER_S = 10.0          # B calls tick() every 100 ms
+
+
+class SensingEngine:
+    def __init__(self, room_cfg: dict, emit: Callable[[dict], None], *,
+                 calibration_path: str | Path = "data/calibration.json"):
+        room_cfg = room_cfg or {}
+        self.emit = emit
+        self.links: list[str] = list(room_cfg.get("links") or DEFAULT_LINKS)
+        self.node_ids: list[int] = sorted(int(n) for n in (room_cfg.get("nodes") or {0: {}, 1: {}, 2: {}, 3: {}}))
+        self.zone_ids: list[str] = list(room_cfg.get("zones") or DEFAULT_ZONES)
+        self.cfg: dict = {**SENSING_DEFAULTS, **(room_cfg.get("sensing") or {})}
+
+        self.tracker = CsiLinkTracker(self.links, window_s=float(self.cfg["window_s"]),
+                                      hampel=bool(self.cfg["hampel"]))
+        self.hyst = HysteresisBank(self.links, **self.cfg)
+        self.store = CalibrationStore(calibration_path, links=self.links)
+        self.classifier = ZoneClassifier(self.links, gate_sum=float(self.cfg["zone_gate_sum"]),
+                                         min_similarity=float(self.cfg["zone_min_similarity"]),
+                                         hold_s=float(self.cfg["zone_hold_s"]))
+        door_cfg = room_cfg.get("door") or {}
+        self.door = DoorStateMachine(
+            self.links, door_link=str(door_cfg.get("link", "0-3")),
+            outside_to_inside_s=float(door_cfg.get("outside_to_inside_s", 3.0)),
+            inside_to_quiet_s=float(door_cfg.get("inside_to_quiet_s", 4.0)),
+            inside_memory_s=float(door_cfg.get("inside_memory_s", 4.0)),
+            refractory_s=float(door_cfg.get("refractory_s", 2.0)),
+            tailgate_window_s=float(door_cfg.get("tailgate_window_s", 8.0)),
+            long_crossing_s=float(door_cfg.get("long_crossing_s", 2.5)),
+            off_s=float(self.cfg["z_off_s"]),
+        )
+        self.occupancy = OccupancyTracker(self.zone_ids, presume_hold_s=float(self.cfg.get("presume_hold_s", 120.0)))
+        zones_cfg = room_cfg.get("zones") or {}
+        self.zone_labels: dict[str, str] = {
+            z: str((zones_cfg.get(z) or {}).get("label", z)) for z in self.zone_ids
+        }
+
+        self._nodes: dict[int, dict] = {
+            n: {"last_seen": None, "chip": None, "fw": None, "port": None, "channel": None}
+            for n in self.node_ids
+        }
+        self._now: float | None = None
+        self._z: dict[str, float | None] = {link: None for link in self.links}
+        self._active: dict[str, bool] = {link: False for link in self.links}
+        self._stats: dict[str, dict] = {link: {"rate_hz": 0.0, "rssi": None} for link in self.links}
+        self._scores: dict[str, float | None] = {link: None for link in self.links}
+        self._rx_rate: dict[int, float] = {n: 0.0 for n in self.node_ids}
+        self._replay = False
+        self._confirmed_zone: str | None = None
+
+        self._calibrator: EmptyCalibrator | None = None
+        self._zone_cal: ZoneCalibrator | None = None
+        self._cal_future: asyncio.Future | None = None
+
+        self.load_calibration()
+
+    # ------------------------------------------------------------------ input
+    def on_record(self, rec, recv_ts: float) -> None:
+        if isinstance(rec, CsiRecord):
+            if rec.src < 0:
+                return
+            amps = decode_csi(rec.hex, rec.first_word_invalid)
+            if amps is None:
+                return
+            self.tracker.add(rec.src, rec.node, recv_ts, amps, rec.rssi)
+            self._seen(rec.node, recv_ts)
+        elif isinstance(rec, HbRecord):
+            node = self._seen(rec.node, recv_ts)
+            if node is not None:
+                node.update(chip=rec.chip, fw=rec.fw, channel=rec.channel)
+        elif isinstance(rec, MmwRecord):
+            self._seen(rec.node, recv_ts)
+
+    def _seen(self, node_id: int, ts: float) -> dict | None:
+        node = self._nodes.get(node_id)
+        if node is not None:
+            node["last_seen"] = ts
+        return node
+
+    def set_node_port(self, node: int, port: str) -> None:
+        if node in self._nodes:
+            self._nodes[node]["port"] = port
+
+    def set_replay(self, flag: bool) -> None:
+        self._replay = bool(flag)
+
+    # ------------------------------------------------------------------ tick
+    def tick(self, now: float) -> None:
+        self._now = now
+        scores = self.tracker.scores(now)
+        stats = self.tracker.link_stats(now)
+        self._scores = scores
+        self._stats = stats
+        self._rx_rate = {n: self.tracker.node_rx_rate(n, now) for n in self.node_ids}
+
+        if self._calibrator is not None:
+            zs: dict[str, float | None] = {link: None for link in self.links}
+            self._run_calibration(now, scores, stats)
+        else:
+            eps = float(self.cfg["eps"])
+            zs = {link: self.store.z(link, scores.get(link), eps) for link in self.links}
+            if self._zone_cal is not None:
+                self._run_zone_calibration(now, zs)
+        self._z = zs
+        self._active = self.hyst.update(zs, now)
+        self._after_tick(now)
+
+    def _after_tick(self, now: float) -> None:
+        """Zones, door and occupancy (A3.6b). Silent while calibrating or uncalibrated.
+
+        Replay mode still runs (the replay must go through the same pipeline).
+        """
+        if self._calibration_running() or not self.store.is_calibrated():
+            self._confirmed_zone = None
+            return
+        z_by_link = {link: (z if z is not None else 0.0) for link, z in self._z.items()}
+        res = self.classifier.update(z_by_link, now)
+        self._confirmed_zone = res.confirmed
+        for cross in self.door.update(self._active, now):
+            zone_events = self.occupancy.on_cross(cross.direction, now)
+            self.emit({
+                "type": "door.cross", "layer": "physical", "severity": "info", "source": "sensing",
+                "title": "Door: person entered" if cross.direction == "in" else "Door: person left",
+                "zone": "door",
+                "data": {"direction": cross.direction, "confidence": round(float(cross.confidence), 2),
+                         "occupancy_after": int(self.occupancy.count), "long_crossing": bool(cross.long_crossing)},
+            })
+            self._emit_zone_events(zone_events)
+        self._emit_zone_events(self.occupancy.update(res.confirmed, res.scores, now))
+
+    def _emit_zone_events(self, events: list[ZoneEvent]) -> None:
+        for ev in events:
+            label = self.zone_labels.get(ev.zone, ev.zone)
+            title = f"Movement in {label} zone" if ev.type == "zone.enter" else f"{label} zone empty"
+            self.emit({"type": ev.type, "layer": "physical", "severity": "info", "source": "sensing",
+                       "title": title, "zone": ev.zone, "data": dict(ev.data)})
+
+    # ------------------------------------------------------------------ calibration
+    def _run_calibration(self, now: float, scores, stats) -> None:
+        cal = self._calibrator
+        if cal.started_at is None:
+            cal.start(now)
+        cal.add(now, scores, stats)
+        if not cal.is_done(now):
+            return
+        fut, self._cal_future = self._cal_future, None
+        self._calibrator = None
+        seconds = int(cal.seconds) if float(cal.seconds).is_integer() else cal.seconds
+        try:
+            baselines = cal.finish()
+        except CalibrationError as exc:
+            log.warning("empty-room calibration failed: %s", exc)
+            if fut is not None and not fut.done():
+                fut.set_exception(exc)
+            return
+        self.store.set_empty(baselines, now, seconds)
+        try:
+            self.store.save()
+        except OSError:
+            log.exception("could not save calibration to %s", self.store.path)
+        result = {"kind": "empty", "seconds": seconds}
+        self.emit({"type": "sensing.calibrated", "layer": "physical", "severity": "info", "source": "sensing",
+                   "title": "Empty-room calibration done", "zone": None, "data": dict(result)})
+        if fut is not None and not fut.done():
+            fut.set_result(result)
+
+    def _run_zone_calibration(self, now: float, zs: dict[str, float | None]) -> None:
+        cal = self._zone_cal
+        if cal.started_at is None:
+            cal.start(now)
+        cal.add(now, features(zs, self.links))
+        if not cal.is_done(now):
+            return
+        fut, self._cal_future = self._cal_future, None
+        self._zone_cal = None
+        zone = cal.zone
+        seconds = int(cal.seconds) if float(cal.seconds).is_integer() else cal.seconds
+        try:
+            vec = cal.finish()
+        except CalibrationError as exc:
+            log.warning("zone calibration for %s failed: %s", zone, exc)
+            if fut is not None and not fut.done():
+                fut.set_exception(exc)
+            return
+        self.store.set_zone_template(zone, vec, now, seconds)
+        try:
+            self.store.save()
+        except OSError:
+            log.exception("could not save calibration to %s", self.store.path)
+        self.classifier.set_template(zone, vec)
+        result = {"kind": "zone", "zone": zone, "seconds": seconds}
+        self.emit({"type": "sensing.calibrated", "layer": "physical", "severity": "info", "source": "sensing",
+                   "title": f"Zone {zone} calibrated", "zone": zone, "data": dict(result)})
+        if fut is not None and not fut.done():
+            fut.set_result(result)
+
+    def _calibration_running(self) -> bool:
+        return self._calibrator is not None or self._zone_cal is not None
+
+    def begin_calibrate_empty(self, seconds: int) -> None:
+        if self._calibration_running():
+            raise RuntimeError("calibration already running")
+        self._calibrator = EmptyCalibrator(self.links, seconds, ticks_per_s=TICKS_PER_S)
+
+    async def calibrate_empty(self, seconds: int) -> dict:
+        self.begin_calibrate_empty(seconds)
+        fut = asyncio.get_running_loop().create_future()
+        self._cal_future = fut
+        return await fut
+
+    def begin_calibrate_zone(self, zone: str, seconds: int) -> None:
+        if zone not in ZONES:
+            raise ValueError(f"unknown zone {zone!r}; expected one of {ZONES}")
+        if not self.store.is_calibrated():
+            raise CalibrationError("calibrate empty room first")
+        if self._calibration_running():
+            raise RuntimeError("calibration already running")
+        self._zone_cal = ZoneCalibrator(zone, seconds, gate_sum=float(self.cfg["zone_gate_sum"]))
+
+    async def calibrate_zone(self, zone: str, seconds: int) -> dict:
+        self.begin_calibrate_zone(zone, seconds)
+        fut = asyncio.get_running_loop().create_future()
+        self._cal_future = fut
+        return await fut
+
+    def load_calibration(self, path: str | Path | None = None) -> bool:
+        if path is not None:
+            self.store.path = Path(path)
+        ok = self.store.load()
+        if ok:
+            for zone, vec in self.store.zone_templates.items():
+                if zone in self.classifier.templates:
+                    try:
+                        self.classifier.set_template(zone, vec)
+                    except ValueError:
+                        log.warning("ignoring saved template for %s: wrong length", zone)
+        return ok
+
+    def reset_count(self) -> None:
+        now = self._now if self._now is not None else 0.0
+        self._emit_zone_events(self.occupancy.reset(now))
+
+    # ------------------------------------------------------------------ output
+    def _sensing_state(self) -> str:
+        if self._replay:
+            return "replay"
+        if self._calibration_running():
+            return "calibrating"
+        if not self.store.is_calibrated():
+            return "uncalibrated"
+        return "ok"
+
+    def _zones_fragment(self) -> dict:
+        return self.occupancy.zone_states(self._now if self._now is not None else 0.0)
+
+    def state_fragment(self) -> dict:
+        online_s = float(self.cfg["node_online_s"])
+        links = {}
+        for link in self.links:
+            z = self._z.get(link)
+            rssi = self._stats.get(link, {}).get("rssi")
+            links[link] = {
+                "z": round(float(z), 2) if z is not None else 0.0,
+                "active": bool(self._active.get(link, False)),
+                "rate_hz": round(float(self._stats.get(link, {}).get("rate_hz") or 0.0), 1),
+                "rssi": int(round(rssi)) if rssi is not None else None,
+            }
+        nodes = {}
+        for n, info in self._nodes.items():
+            last = info["last_seen"]
+            online = last is not None and self._now is not None and self._now - last <= online_s
+            nodes[str(n)] = {
+                "online": bool(online), "last_seen": last, "chip": info["chip"], "fw": info["fw"],
+                "rx_rate": round(float(self._rx_rate.get(n, 0.0)), 1), "port": info["port"],
+                "channel": info["channel"],
+            }
+        calibration = {
+            "empty_at": self.store.empty_at,
+            "zones": [z for z in self.zone_ids if z in self.store.zone_templates],
+            "baseline": {link: {"rate_hz": bl.rate_hz, "rssi": bl.rssi} for link, bl in self.store.baselines.items()},
+            "templates": {z: list(v) for z, v in self.store.zone_templates.items()},
+        }
+        return {
+            "sensing": self._sensing_state(),
+            "occupancy": int(self.occupancy.count),
+            "zones": self._zones_fragment(),
+            "links": links,
+            "nodes": nodes,
+            "calibration": calibration,
+        }
+
+    @property
+    def confirmed_zone(self) -> str | None:
+        """Zone the classifier confirmed at the last tick (None when none / uncalibrated); read-only (A7.2)."""
+        return self._confirmed_zone
+
+    def debug_amplitudes(self, link: str) -> list[float] | None:
+        amps = self.tracker.last_amps(link)
+        return None if amps is None else [float(x) for x in np.asarray(amps)]
