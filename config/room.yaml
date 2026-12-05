@@ -21,8 +21,9 @@ zones:
   workbench: {label: "Workbench",     polygon: [[3,0],[3,3],[1.5,1.5]]}
   rack:  {label: "Server rack",       polygon: [[0,3],[3,3],[1.5,1.5]], restricted: true}
 sensing:
-  # channel scan result: NOT YET SCANNED (default 11). HUMAN: scan the demo spot (A0.5 step 1),
-  # write the per-channel network counts here, and re-check on Sunday morning.
+  # channel scan result (2026-12-05, hackathon venue, `netsh wlan show networks mode=bssid` after a fresh scan):
+  # 2.4 GHz BSSIDs per channel: ch1 = 10 (all strong), ch6 = 11 (7 strong), ch11 = 2; also ch3, ch9, ch10, ch13 = 1 each.
+  # ch11 is the least crowded -> 11. Re-check on Sunday morning (phone hotspots come and go).
   channel: 11
   probe_rate_hz: 50
   window_s: 1.0
