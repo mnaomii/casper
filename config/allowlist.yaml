@@ -1,0 +1,3 @@
+upload_allowlist:
+  - {name: "SOC / backup server", cidr: "192.168.43.10/32"}
+  - {name: "Microsoft update", domains: ["*.windowsupdate.com", "*.microsoft.com"]}   # resolved at agent start

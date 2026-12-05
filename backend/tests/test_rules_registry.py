@@ -13,13 +13,14 @@ def _run(table=None):
         src = src.replace('("radio", "RadioRule"),', "")
         src = src.replace('("login_vs_body", "LoginVsBodyRule"),', "")
         src = src.replace('("bruteforce", "BruteforceRule"),', "")
+        src = src.replace('("exfil", "ExfilRule"),', "")
     ns = {}
     exec(compile(src, "registry", "exec"), ns)
     return ns
 
 
 def test_real_registry_loads_tamper_and_usb():
-    assert [r.name for r in importlib.reload(rules).RULES] == ["tamper", "usb_vs_body", "radio", "login_vs_body", "bruteforce"]
+    assert [r.name for r in importlib.reload(rules).RULES] == ["tamper", "usb_vs_body", "radio", "login_vs_body", "exfil", "bruteforce"]
     assert rules.LOAD_ERRORS == {}
 
 
