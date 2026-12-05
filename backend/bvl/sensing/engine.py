@@ -206,7 +206,7 @@ class SensingEngine:
 
         Replay mode still runs (the replay must go through the same pipeline).
         """
-        if self._calibration_running() or not self.store.is_calibrated():
+        if self._calibration_running() or self._scan_running() or not self.store.is_calibrated():   # A1.16a: the scan walk is no event
             self._confirmed_zone = None
             return
         z_by_link = {link: (z if z is not None else 0.0) for link, z in self._z.items()}

@@ -117,3 +117,19 @@ def test_api(tmp_path, monkeypatch):
     assert client.post("/api/control/scan_start", json={"label": "current"}, headers=AUTH).status_code == 409
     assert client.post("/api/control/scan_stop", headers=AUTH).json() == {"ok": True}
     assert not rt.sensing.state_fragment()["scan"]["active"]
+
+
+def test_scan_walk_raises_no_door_events(tmp_path):
+    from test_engine_ext import calibrate, room_cfg, two_board
+    from bvl.sensing.synth import SCENARIOS, drive, synth_lines
+
+    eng = SensingEngine({**room_cfg(), "scan": {}}, (events := []).append, calibration_path=tmp_path / "cal.json")
+    calibrate(eng)
+    segments, duration = SCENARIOS["in"]
+    eng.begin_scan("reference")
+    drive(eng, two_board(synth_lines(segments, duration, start_ts=2000.0, seed=3)))
+    assert not [e for e in events if e["type"] in ("door.cross", "zone.enter")] and eng.occupancy.count == 0
+    assert eng.state_fragment()["links"]["0-3"]["rate_hz"] > 0      # link stats keep flowing
+    eng.stop_scan()
+    drive(eng, two_board(synth_lines(segments, duration, start_ts=3000.0, seed=3)))
+    assert [e["data"]["direction"] for e in events if e["type"] == "door.cross"] == ["in"]
