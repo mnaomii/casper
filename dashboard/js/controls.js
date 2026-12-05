@@ -1,4 +1,4 @@
-import {store, onEvent, onState} from "./store.js";
+import {store, onEvent, onState, onHello} from "./store.js";
 import {api} from "./api.js";
 
 const $ = (s) => document.querySelector(s);
@@ -52,6 +52,14 @@ export function initControls(say) {
     return cmd(await post("lock", {host: "DESK-01"}));
   });
 
+  // Follow the server's mode only when it changes, so a state tick doesn't undo a pick not yet sent.
+  let shownMode;
+  const showMode = () => {
+    const m = (store.state && store.state.mode) || store.mode;
+    if (m !== shownMode) { shownMode = m; $("#select-mode").value = m; }
+  };
+  onState(showMode);
+  onHello(showMode);
   wire("#btn-set-mode", async () => {
     const mode = $("#select-mode").value;
     const M = mode.toUpperCase();
