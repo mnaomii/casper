@@ -56,11 +56,22 @@ Remove it after the hackathon: `Remove-NetFirewallRule -DisplayName "BVL inbound
 3. AP scanner (when it lands).
 4. Desk agent.
 5. Open `http://<soc_ip>:8000/` in a browser.
-6. Preflight (`/api/preflight` and `tools\preflight.ps1`): after B5.1 and B5.2.
+6. Preflight: `.\tools\preflight.ps1`, or open `http://<soc_ip>:8000/preflight.html`.
 
-### Sim mode (after B1.7c)
+Shortcut for steps 1-3: `.\start_soc.ps1` from the repo root opens the backend and portal (and the AP scanner once it exists) in their own windows.
 
-Not on `main` yet. When B1.7c lands: start with `BVL_START_MODE=sim` or switch with the mode API call, and open the dashboard with `?dev=1`. Until then the backend always starts in `live` mode.
+### Sim mode
+
+Start the backend in sim mode by setting `BVL_START_MODE` first (default `live`):
+```powershell
+$env:BVL_START_MODE = "sim"
+.venv\Scripts\python.exe -m uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000
+```
+Or switch a running backend (`live`, `replay` or `sim`; `replay` also needs `"file"`, a path under `recordings/`):
+```powershell
+Invoke-RestMethod -Method Post -Uri "$BASE/api/control/mode" -Headers @{Authorization = "Bearer $BVL_TOKEN"} -ContentType "application/json" -Body '{"mode":"sim"}'
+```
+Open the dashboard with `?dev=1`.
 
 ### Inject a test event
 
