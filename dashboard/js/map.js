@@ -60,10 +60,10 @@ function build(svg, cfg) {
   est.append(s("circle", {id: "motion-est-ring", r: 30}), s("circle", {class: "est-dot", r: 7}),
     s("text", {class: "est-label", y: 26, "text-anchor": "middle"}, "estimated"));
   svg.append(est);
-  svg.append(s("text", {id: "scan-caption", class: "scan-cap", x: 230, y: 398, "text-anchor": "middle"}),
-    s("text", {id: "scan-banner", class: "scan-banner", x: 230, y: 30, "text-anchor": "middle"}),
-    s("text", {id: "scan-count", class: "scan-count", x: 230, y: 50, "text-anchor": "middle"}));
-  svg.append(s("text", {id: "map-sensing-warn", class: "map-warn", x: 230, y: 50, "text-anchor": "middle", display: "none"},
+  // top: banner y22, sensing warning y42, Phone name y58; bottom: Laptop name y412, alert proof y434/456, caption y476
+  svg.append(s("text", {id: "scan-caption", class: "scan-cap", x: 230, y: 476, "text-anchor": "middle"}),
+    s("text", {id: "scan-banner", class: "scan-banner", x: 230, y: 22, "text-anchor": "middle"}));
+  svg.append(s("text", {id: "map-sensing-warn", class: "map-warn", x: 230, y: 42, "text-anchor": "middle", display: "none"},
     "Sensing blinded: the room view can't be trusted"));
   const dm = doorMarker(cfg.door?.side, side);    // A1.15: the door's wall comes from room.yaml door.side
   const da = dm.arrow;
@@ -126,7 +126,7 @@ function drawScan(cfg, sc) {
   const side = cfg.room?.side_m || 3, active = !!sc?.active, img = active ? null : sc?.image;
   const heat = $("#scan-heat"), spots = $("#scan-spots"), b = scanBanner(sc);
   heat.replaceChildren(...heatRects(img, side).map((r) => s("rect", {class: "scan-heat", x: r.x, y: r.y, width: r.w, height: r.w, opacity: r.opacity})));
-  if (img?.peak) {
+  if (img?.peak) { // no peak cross when the backend found nothing above min_db
     const [x, y] = toPx([img.peak.x, img.peak.y], side);
     heat.append(s("path", {class: "scan-peak", d: `M${x - 5} ${y}H${x + 5}M${x} ${y - 5}V${y + 5}`}));
   }
@@ -148,9 +148,8 @@ function drawScan(cfg, sc) {
     kids.push(s("circle", {class: "scan-ring", cx: x, cy: y, r: 10}), s("text", {class: "scan-spot-label", x: x + 13, y: y - 9}, sc.spot.label));
   }
   spots.replaceChildren(...kids);
-  $("#scan-banner").textContent = b?.text ?? "";
-  $("#scan-count").textContent = b?.count ?? "";
-  $("#scan-caption").textContent = scanCaption(img);
+  $("#scan-banner").textContent = b;
+  $("#scan-caption").textContent = scanCaption(img, cfg.scan?.min_db);
 }
 
 // B2.21: outline the shown alert's zone, light the door if the proof came through it, and caption the proof.
