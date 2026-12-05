@@ -123,12 +123,13 @@ def test_per_session_empty_like_ml2(files, tmp_path):
     d, empty, s1, _ = files
     js = tmp_path / "b.json"
     rc = bl.main(["--session", str(s1[0]), str(s1[1]), str(empty), "--out", str(tmp_path / "r.md"),
-                  "--json", str(js)])
+                  "--json", str(js), "--config", str(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml")])
     assert rc == 0
     res = json.loads(js.read_text(encoding="utf-8"))
     assert res["presence"]["n"] == 270 and res["presence"]["accuracy"] > 0.9
     with pytest.raises(SystemExit):
-        bl.main(["--session", str(s1[0]), str(s1[1]), "--out", str(tmp_path / "r.md"), "--json", str(js)])
+        bl.main(["--session", str(s1[0]), str(s1[1]), "--out", str(tmp_path / "r.md"), "--json", str(js),
+                 "--config", str(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml")])
 
 
 def test_coexists_with_ml4_models_section(tmp_path):
