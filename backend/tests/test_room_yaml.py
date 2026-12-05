@@ -18,7 +18,7 @@ def test_top_level_keys():
 
 def test_links_and_door():
     cfg = _load()
-    assert cfg["links"] == ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"]
+    assert cfg["links"] == ["0-1", "2-3", "0-3", "0-2", "1-3"]     # 2-board layout (A1.14): no 1-2
     assert cfg["door"]["link"] == "0-3"
 
 
@@ -32,6 +32,12 @@ def test_nodes():
     cfg = _load()
     assert set(cfg["nodes"]) == {0, 1, 2, 3}
     assert cfg["nodes"][0]["door_node"] is True
+    kinds = {n: c.get("kind", "esp32") for n, c in cfg["nodes"].items()}
+    assert kinds == {0: "esp32", 1: "ext", 2: "ext", 3: "esp32"}
+    # every link has at least one ESP32 end (a receiver)
+    for link in cfg["links"]:
+        a, b = (int(x) for x in link.split("-"))
+        assert "esp32" in (kinds[a], kinds[b])
 
 
 def test_sensing():

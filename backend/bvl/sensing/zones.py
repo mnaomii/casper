@@ -14,6 +14,7 @@ Default templates come from geometry: the side link next to a zone weighs
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -23,6 +24,8 @@ from bvl.sensing.calibration import CalibrationError
 ZONES =["door", "desk", "workbench", "rack"]
 ZONE_SIDE = {"door": "0-3", "desk": "0-1", "workbench": "1-2", "rack": "2-3"}   # contract §9
 DIAGONALS = ["0-2", "1-3"]
+
+log = logging.getLogger("bvl.sensing")
 
 _TOL = 1e-9
 _Z_CLIP = 20.0
@@ -66,6 +69,9 @@ class ZoneClassifier:
         self.min_similarity = float(min_similarity)
         self.hold_s = float(hold_s)
         self.templates: dict[str, np.ndarray] = geometry_templates(self.links)
+        for zone, side in ZONE_SIDE.items():
+            if side not in self.links:      # e.g. the 2-board layout has no 1-2 (A1.14)
+                log.warning("zone %s has no side link (%s): run zone calibration", zone, side)
         self.confirmed: str | None = None
         self._cand: str | None = None
         self._cand_since: float | None = None
