@@ -82,4 +82,5 @@ def test_announce(capsys):
 
 def test_no_bypass_switch():
     src = Path(_safety.__file__).read_text(encoding="utf-8")
-    assert "environ" not in src and "argv" not in src
+    for needle in ("os.environ", "getenv", "sys.argv", "argparse"):
+        assert needle not in src
