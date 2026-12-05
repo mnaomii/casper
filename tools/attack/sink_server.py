@@ -9,7 +9,6 @@ prints the receive rate once per second. Only clients on private addresses are s
 from __future__ import annotations
 
 import argparse
-import ipaddress
 import itertools
 import json
 import queue
@@ -17,6 +16,11 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import _safety  # noqa: E402
 
 CHUNK = 64 * 1024
 MB = 1_000_000
@@ -24,10 +28,7 @@ TICK_S = 1.0
 
 
 def _is_private(addr: str) -> bool:
-    try:
-        return ipaddress.ip_address(addr).is_private
-    except ValueError:
-        return False
+    return _safety.is_private_addr(addr)
 
 
 class _Handler(BaseHTTPRequestHandler):

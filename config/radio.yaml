@@ -1,6 +1,6 @@
 protected_ssids:
   - ssid: "BVL-Corp"
-    known_bssids: ["aa:bb:cc:dd:ee:ff"]   # TODO(D4.3a HUMAN): replace with the real hotspot BSSID
+    known_bssids: ["36:4f:91:fd:fa:db"]   # own phone hotspot, channel 6
     security: "WPA2-Personal"             # one of: Open, WPA-Personal, WPA2-Personal, WPA3-Personal
 own_devices:                              # shown by name instead of hash
   - {name: "N0", mac: "aa:bb:cc:00:00:00"}   # TODO(A): replace with node MACs
