@@ -7,6 +7,7 @@ _RULE_TABLE = [
     ("tamper", "TamperRule"),             # A
     ("usb_vs_body", "UsbVsBodyRule"),       # D
     ("login_vs_body", "LoginVsBodyRule"),   # C
+    ("exfil", "ExfilRule"),                 # C
     ("bruteforce", "BruteforceRule"),       # C
 ]
 
