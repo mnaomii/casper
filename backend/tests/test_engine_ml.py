@@ -16,7 +16,8 @@ from bvl.sensing.ml.live import LiveML, build_live_ml, ml_config
 from bvl.sensing.ml.model import SensingModel
 from bvl.sensing.synth import SCENARIOS, drive, synth_lines
 
-ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
+ROOM = Path(__file__).resolve().parent / "fixtures" / "room_square.yaml"   # square layout (A1.14); config/room.yaml is the diamond
+REAL_ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
 
 
 def room(mode=None):
@@ -122,7 +123,7 @@ def test_config_modes():
 
 
 def test_room_yaml_ships_auto():
-    assert ml_config(yaml.safe_load(ROOM.read_text(encoding="utf-8"))["sensing"])["mode"] == "auto"
+    assert ml_config(yaml.safe_load(REAL_ROOM.read_text(encoding="utf-8"))["sensing"])["mode"] == "auto"
 
 
 def test_offline_engine_has_no_ml_even_if_room_yaml_says_auto(tmp_path):

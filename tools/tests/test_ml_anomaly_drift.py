@@ -22,8 +22,9 @@ from bvl.sensing.ml.anomaly import AnomalyModel  # noqa: E402
 # Pinned to channel 6, the channel its thresholds were tuned on: the channel only changes the simulated
 # subcarrier phases (a different random room), and this test must not follow the hotspot's live channel
 # in room.yaml. With seed 23 it fails on channels 1 and 11, and on channel 6 with seed 25: the margins are
-# tuned to one simulated room.
-ROOM = dataclasses.replace(sim.Room.load(ROOT / "config" / "room.yaml"), channel=6)
+# tuned to one simulated room. It also uses the square layout it was written for (config/room.yaml is the
+# diamond since A1.15).
+ROOM = dataclasses.replace(sim.Room.load(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml"), channel=6)
 STRIDE = 0.2
 SECONDS = 50.0
 T0 = 1_800_000_000.0

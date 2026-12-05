@@ -1,0 +1,77 @@
+# TEST FIXTURE (A1.15): the square 2-board layout (A1.14) as config/room.yaml had it before the diamond
+# layout. The synthetic scenarios (bvl/sensing/synth.py) and the engine / evaluation tests were written for
+# this geometry (door link 0-3, square zones). The live config/room.yaml is the diamond layout.
+# Room geometry, zones and sensing parameters (owner: A). Contract §9, §15; card A0.5.
+room: {name: "Demo Lab", side_m: 3.0}
+# 2-board layout (cards A1.13, A1.14): two ESP32s at the door corners, a laptop and the phone hotspot as
+# ext transmitters (CSI sources only). `kind` defaults to esp32; never give a board the id of an ext slot.
+# `name` is the device: the dashboards show it instead of the node number.
+nodes:
+  0: {name: "C6",     pos: [0.0, 0.0], door_node: true}     # ESP32-C6 mini, NW
+  1: {name: "Laptop", pos: [3.0, 0.0], kind: ext}           # ext slot 1, NE
+  2: {name: "Phone",  pos: [3.0, 3.0], kind: ext}           # ext slot 2 (phone hotspot), SE
+  3: {name: "CAM",    pos: [0.0, 3.0]}                      # ESP32-CAM, SW
+links: ["0-1", "2-3", "0-3", "0-2", "1-3"]                   # no 1-2: both ends are transmitters
+door:
+  link: "0-3"
+  side: "left"
+  outside_to_inside_s: 3.0     # IN = outside signature then inside activity within this
+  inside_to_quiet_s: 4.0       # OUT = door active then everything quiet within this
+  inside_memory_s: 4.0         # how long "inside activity" counts as recent
+  refractory_s: 2.0            # ignore new door edges after an OUT
+  tailgate_window_s: 8.0       # second IN window after an IN
+  long_crossing_s: 2.5         # door link active longer than this => long_crossing=true
+zones:
+  door:  {label: "Entrance",          polygon: [[0,0],[1.5,1.5],[0,3]]}
+  desk:  {label: "Desk (DESK-01)",    polygon: [[0,0],[3,0],[1.5,1.5]]}
+  workbench: {label: "Workbench",     polygon: [[3,0],[3,3],[1.5,1.5]]}
+  rack:  {label: "Server rack",       polygon: [[0,3],[3,3],[1.5,1.5]], restricted: true}
+sensing:
+  # The phone hotspot (ext slot 2) sets the channel: an iPhone cannot choose it and ours is on 6, so both
+  # boards use 6 (`CH 6`, card A1.13). Venue scan for reference (2026-12-05, A0.5): ch1 = 10 BSSIDs,
+  # ch6 = 11, ch11 = 2. If the hotspot restarts on another channel, send `CH` to both boards and update this.
+  channel: 6
+  probe_rate_hz: 50
+  window_s: 1.0
+  max_window_s: 5.0            # slow streams (ext transmitters, 1-7 Hz) widen their window up to this
+  min_floor: 4                 # a slow stream needs at least this many packets in max_window_s, else no score
+  # z_on / z_on_s were 5.0 / 0.3. In a 2-min empty-room recording (2026-12-05, 2-board layout) the ext links
+  # and the door link crossed z 5 for up to 3 s (0-2 active 26 % of the time, 0-3 11 %), which made 5 phantom
+  # door "in"s. 8.0 / 0.6 gave 0 phantoms there and lost no entries on 12 simulated sessions (tools/ml/simulate.py).
+  # The link "active" flags only drive the door state machine and the link display; zones use the raw z.
+  z_on: 8.0
+  z_off: 3.0
+  z_on_s: 0.6                  # z must exceed z_on this long to become active
+  z_off_s: 1.5                 # z must stay below z_off this long to become inactive
+  # ML5 (#371, owner C): "off" | "shadow" (models run, output published only) | "auto" (an *adopted* model,
+  # one that beat the rules on held-out sessions, picks the zone / clears a presumed body). No model file -> rules.
+  ml:
+    mode: "auto"
+    model: data/ml/sensing_model.joblib
+    baseline: data/ml/empty_baseline.json   # refitted at every empty-room calibration
+    presence_clear_p: 0.8        # adopted presence model says "empty" at least this sure ...
+    presence_clear_s: 3.0        # ... this long -> a presumed (still) body is cleared
+    zone_min_p: 0.5              # adopted zone model below this -> "uncertain"
+  eps: 0.001                   # floor for the robust spread s in z = (score-b)/max(s,eps)
+  hampel: false                # optional Hampel filter (A3.1)
+  presume_hold_s: 120
+  zone_gate_sum: 8.0           # sum of clipped positive z below this = no motion
+  zone_min_similarity: 0.7     # cosine similarity needed to name a zone
+  zone_hold_s: 0.5             # a zone must win this long before zone.enter
+  node_online_s: 2.0           # node counts as online if a line arrived this recently
+# ML9 intruder score (#383, owner D): advisory only, never raises alert.*. Contract §15.
+# mode: "off" (default) | "shadow" (publish state["ml_intruder"] + ml.intruder events on level changes).
+ml_intruder:
+  mode: "off"
+  badge_window_s: 10.0         # an authorised swipe covers a door "in" this long
+  empty_reset_s: 3.0           # room empty this long -> forget who badged in
+  presumed_evidence: 0.7       # a presumed (still) body counts this much
+  zone_excess_evidence: 0.5    # more occupied zones than badge holders counts this much
+  long_crossing_evidence: 0.5  # a long door crossing on a badged entry counts this much
+  anomaly_p0: 0.95             # only without the ML8 k-of-n alarm (live and eval use the alarm): p below this is no evidence
+  anomaly_model: null          # e.g. data/ml/anomaly_model.npz; null = no anomaly term
+  anomaly_baseline: data/ml/anomaly_empty_baseline.json   # refitted at every empty-room calibration
+  rise_tau_s: 0.3
+  decay_half_life_s: 5.0
+  levels: {elevated: 0.4, high: 0.7}
+  weights: {ghost: 0.9, excess: 0.8, desk: 0.95, anomaly: 0.75}   # score = 1 - prod(1 - w_i * e_i)

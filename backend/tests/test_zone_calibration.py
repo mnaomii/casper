@@ -11,7 +11,7 @@ from bvl.sensing.synth import Segment, drive, synth_lines
 from bvl.sensing.zones import ZoneCalibrator
 from four_boards import four_boards
 
-ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
+ROOM = Path(__file__).resolve().parent / "fixtures" / "room_square.yaml"   # square layout (A1.14); config/room.yaml is the diamond
 
 
 def _engine(tmp_path, events):

@@ -90,6 +90,28 @@ export const DEFAULT_ROOM = {
   },
 };
 export const toPx = ([x, y], sideM) => { const s = 300 / sideM; return [80 + x * s, 80 + y * s]; };
+// A1.15: where the door marker, its label and the IN/OUT arrow go, from room.yaml `door.side`
+// ("left" = the square layout, "top" = the diamond layout with the phone in front of the door; also
+// "right", "bottom"). The arrow points into the room; tx/ty place its IN/OUT text next to it.
+export function doorMarker(side, sideM) {
+  const lo = sideM / 3, hi = (2 * sideM) / 3;
+  const at = {
+    left: [[0, lo], [0, hi]], right: [[sideM, lo], [sideM, hi]],
+    top: [[lo, 0], [hi, 0]], bottom: [[lo, sideM], [hi, sideM]],
+  };
+  const s = at[side] ? side : "left";
+  const [a, b] = at[s].map((p) => toPx(p, sideM));
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const label = {
+    left: {x: a[0] - 10, y: a[1] + 10, anchor: "end"}, right: {x: a[0] + 10, y: a[1] + 10, anchor: "start"},
+    top: {x: b[0] + 12, y: b[1] + 5, anchor: "start"}, bottom: {x: b[0] + 12, y: b[1] + 5, anchor: "start"},
+  }[s];
+  const arrow = {
+    left: {angle: 0, tx: 0, ty: -16}, right: {angle: 180, tx: 0, ty: -16},
+    top: {angle: 90, tx: 34, ty: 5}, bottom: {angle: 270, tx: 34, ty: 5},
+  }[s];
+  return {side: s, x1: a[0], y1: a[1], x2: b[0], y2: b[1], label, arrow: {x: mid[0], y: mid[1], ...arrow}};
+}
 export const polygonPoints = (poly, sideM) => poly.map((p) => toPx(p, sideM).join(",")).join(" ");
 export const linkState = (l) => (!l || l.z == null ? "none" : l.z < 3 ? "ok" : l.z < 5 ? "warn" : "hot");
 export const zoneFill = (z) => (z?.occupied ? "occupied" : z?.presumed ? "presumed" : "empty");

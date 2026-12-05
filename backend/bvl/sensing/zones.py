@@ -8,8 +8,10 @@ The "AI" part, kept simple and explainable (role A §A-3.3):
 - a zone must win for ``hold_s`` before it is ``confirmed``.
 
 Default templates come from geometry: the side link next to a zone weighs
-1.0, both diagonals 0.6, the other three sides 0.1. Learned templates
-(A3.3b) replace them per zone.
+1.0, both diagonals 0.6, the other three sides 0.1. A zone in ``room.yaml``
+may list its own ``links`` instead (A1.15, for layouts other than the square):
+those weigh 1.0 and every other link 0.1. Learned templates (A3.3b) replace
+both per zone.
 """
 
 from __future__ import annotations
@@ -31,11 +33,19 @@ _TOL = 1e-9
 _Z_CLIP = 20.0
 
 
-def geometry_templates(links: list[str]) -> dict[str, np.ndarray]:
-    """Per zone a vector in ``links`` order: own side 1.0, diagonals 0.6, other sides 0.1."""
+def geometry_templates(links: list[str], zone_links: dict[str, list[str]] | None = None) -> dict[str, np.ndarray]:
+    """Per zone a vector in ``links`` order: own side 1.0, diagonals 0.6, other sides 0.1.
+
+    ``zone_links`` (zone -> links, from ``room.yaml``) overrides a zone: its links 1.0, the rest 0.1.
+    """
+    zone_links = zone_links or {}
     out: dict[str, np.ndarray] = {}
     for zone, side in ZONE_SIDE.items():
-        vec = [1.0 if link == side else 0.6 if link in DIAGONALS else 0.1 for link in links]
+        own = zone_links.get(zone)
+        if own:
+            vec = [1.0 if link in own else 0.1 for link in links]
+        else:
+            vec = [1.0 if link == side else 0.6 if link in DIAGONALS else 0.1 for link in links]
         out[zone] = np.array(vec, dtype=np.float64)
     return out
 
@@ -63,14 +73,20 @@ class ZoneResult:
 
 
 class ZoneClassifier:
-    def __init__(self, links: list[str], *, gate_sum: float = 8.0, min_similarity: float = 0.7, hold_s: float = 0.5):
+    def __init__(self, links: list[str], *, gate_sum: float = 8.0, min_similarity: float = 0.7, hold_s: float = 0.5,
+                 zone_links: dict[str, list[str]] | None = None):
         self.links = list(links)
         self.gate_sum = float(gate_sum)
         self.min_similarity = float(min_similarity)
         self.hold_s = float(hold_s)
-        self.templates: dict[str, np.ndarray] = geometry_templates(self.links)
+        zone_links = {z: [str(x) for x in v] for z, v in (zone_links or {}).items() if v}
+        for zone, own in zone_links.items():
+            missing = [x for x in own if x not in self.links]
+            if missing:
+                raise ValueError(f"zone {zone} lists links the room does not have: {missing}")
+        self.templates: dict[str, np.ndarray] = geometry_templates(self.links, zone_links)
         for zone, side in ZONE_SIDE.items():
-            if side not in self.links:      # e.g. the 2-board layout has no 1-2 (A1.14)
+            if zone not in zone_links and side not in self.links:      # e.g. the 2-board layout has no 1-2 (A1.14)
                 log.warning("zone %s has no side link (%s): run zone calibration", zone, side)
         self.confirmed: str | None = None
         self._cand: str | None = None

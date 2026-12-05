@@ -90,3 +90,35 @@ def test_set_template():
     c.set_template("door", vec)
     vec[0] = 9
     assert c.templates["door"][0] == 0    # stored a copy
+
+
+# ---------------------------------------------------------------- zone links from room.yaml (A1.15, diamond layout)
+DIAMOND = ["0-1", "2-3", "0-3", "0-2", "1-3"]
+ZL = {"door": ["0-2", "2-3"], "desk": ["0-2", "0-1", "0-3"], "workbench": ["2-3", "1-3", "0-3"], "rack": ["0-1", "1-3"]}
+
+
+def test_zone_links_override_the_square_templates():
+    tp = geometry_templates(DIAMOND, ZL)
+    assert tp["door"].tolist() == [0.1, 1.0, 0.1, 1.0, 0.1]
+    assert tp["rack"].tolist() == [1.0, 0.1, 0.1, 0.1, 1.0]
+    assert geometry_templates(LINKS, {})["desk"].tolist() == [1.0, 0.1, 0.1, 0.1, 0.6, 0.6]   # unchanged without
+
+
+@pytest.mark.parametrize("z,zone", [({"0-2": 20, "2-3": 20}, "door"),
+                                    ({"0-2": 15, "0-1": 15, "0-3": 15}, "desk"),
+                                    ({"2-3": 15, "1-3": 15, "0-3": 15}, "workbench"),
+                                    ({"0-1": 20, "1-3": 20}, "rack")])
+def test_diamond_zones(z, zone):
+    c = ZoneClassifier(DIAMOND, zone_links=ZL)
+    assert c.classify(features(z, DIAMOND)).label == zone
+
+
+def test_zone_links_must_exist_in_the_room():
+    with pytest.raises(ValueError):
+        ZoneClassifier(DIAMOND, zone_links={"workbench": ["1-2"]})
+
+
+def test_no_missing_side_warning_when_zones_list_links(caplog):
+    with caplog.at_level("WARNING", logger="bvl.sensing"):
+        ZoneClassifier(DIAMOND, zone_links=ZL)
+    assert "has no side link" not in caplog.text

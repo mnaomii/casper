@@ -250,3 +250,19 @@ test("idleText: watching, lower-severity open, or all clear", () => {
   assert.match(idleText([{id: "h", type: "alert.tailgate", severity: "high", ts: 0}, {type: "response.ack", ts: 0, related: ["h"]}]),
     /^All clear · 1 alert acknowledged, last at \d\d:\d\d\.$/);
 });
+
+// A1.15: door marker follows room.yaml door.side
+import {doorMarker} from "../js/logic.js";
+test("doorMarker left matches the old fixed marker", () => {
+  const d = doorMarker("left", 3);
+  assert.deepEqual([d.x1, d.y1, d.x2, d.y2], [80, 180, 80, 280]);
+  assert.deepEqual(d.label, {x: 70, y: 190, anchor: "end"});
+  assert.deepEqual(d.arrow, {x: 80, y: 230, angle: 0, tx: 0, ty: -16});
+});
+test("doorMarker top for the diamond layout", () => {
+  const d = doorMarker("top", 3);
+  assert.deepEqual([d.x1, d.y1, d.x2, d.y2], [180, 80, 280, 80]);
+  assert.equal(d.arrow.angle, 90);
+  assert.deepEqual([d.arrow.x, d.arrow.y], [230, 80]);
+});
+test("doorMarker unknown side falls back to left", () => assert.equal(doorMarker(undefined, 3).side, "left"));

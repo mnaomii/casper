@@ -18,8 +18,11 @@ def test_top_level_keys():
 
 def test_links_and_door():
     cfg = _load()
-    assert cfg["links"] == ["0-1", "2-3", "0-3", "0-2", "1-3"]     # 2-board layout (A1.14): no 1-2
-    assert cfg["door"]["link"] == "0-3"
+    assert cfg["links"] == ["0-1", "2-3", "0-3", "0-2", "1-3"]     # 2 boards + 2 ext transmitters: no 1-2
+    assert cfg["door"]["link"] == ["0-2", "2-3"]                   # diamond (A1.15): the phone's two links
+    assert cfg["door"]["side"] == "top"
+    for z, c in cfg["zones"].items():
+        assert set(c["links"]) <= set(cfg["links"]), z
 
 
 def test_zones():
@@ -31,7 +34,6 @@ def test_zones():
 def test_nodes():
     cfg = _load()
     assert set(cfg["nodes"]) == {0, 1, 2, 3}
-    assert cfg["nodes"][0]["door_node"] is True
     kinds = {n: c.get("kind", "esp32") for n, c in cfg["nodes"].items()}
     assert kinds == {0: "esp32", 1: "ext", 2: "ext", 3: "esp32"}
     # every link has at least one ESP32 end (a receiver)

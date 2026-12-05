@@ -3,8 +3,12 @@
 The door is on side link ``0-3``; people approach from outside the square on
 the left. Per tick:
 
-- ``outside`` = door link active, every other link quiet ("at the door, from outside"),
+- ``outside`` = a door link active, every other link quiet ("at the door, from outside"),
 - ``others``  = any non-door link active ("inside"),
+
+``door_link`` is one link (the square layout: ``0-3``) or several (A1.15, the diamond layout: the two
+links from the phone in front of the door, ``0-2`` and ``2-3``, which a person entering crosses
+together). With several, "door active" means any of them is active and none of them counts as inside.
 - ``quiet``   = nothing active.
 
 IN  = outside signature, then inside activity within ``outside_to_inside_s``;
@@ -50,13 +54,16 @@ def _clip01(x: float) -> float:
 
 
 class DoorStateMachine:
-    def __init__(self, links: list[str], *, door_link: str = "0-3", outside_to_inside_s: float = 3.0,
+    def __init__(self, links: list[str], *, door_link: str | list[str] = "0-3", outside_to_inside_s: float = 3.0,
                  inside_to_quiet_s: float = 4.0, inside_memory_s: float = 4.0, refractory_s: float = 2.0,
                  tailgate_window_s: float = 8.0, long_crossing_s: float = 2.5, off_s: float = 1.5,
                  pending_max_s: float = 4.0, dominance: float = 2.0, dominant_min_s: float = 0.3,
                  compare_s: float = 2.0, activity_ratio: float = 1.5, activity_min_delta: float = 3.0):
         self.links = list(links)
-        self.door_link = door_link
+        self.door_links: list[str] = [door_link] if isinstance(door_link, str) else [str(x) for x in door_link]
+        if not self.door_links:
+            raise ValueError("door_link needs at least one link")
+        self.door_link = self.door_links[0]    # first door link, for callers that read one
         self.outside_to_inside_s = float(outside_to_inside_s)
         self.inside_to_quiet_s = float(inside_to_quiet_s)
         self.inside_memory_s = float(inside_memory_s)
@@ -94,8 +101,8 @@ class DoorStateMachine:
     def update(self, active: dict[str, bool], now: float, z: dict[str, float | None] | None = None
                ) -> list[DoorCross]:
         """``z`` (link z-scores) enables the occupied-room path; without it the rules are the original ones."""
-        door = bool(active.get(self.door_link, False))
-        others = any(bool(active.get(link, False)) for link in self.links if link != self.door_link)
+        door = any(bool(active.get(link, False)) for link in self.door_links)
+        others = any(bool(active.get(link, False)) for link in self.links if link not in self.door_links)
         outside = door and not others
         quiet = not door and not others
         door_rise = door and not self._prev_door
@@ -198,14 +205,15 @@ class DoorStateMachine:
             v = z.get(link)
             return 0.0 if v is None else min(_Z_CLIP, max(0.0, float(v)))
 
-        other_z = [zc(link) for link in self.links if link != self.door_link]
+        other_z = [zc(link) for link in self.links if link not in self.door_links]
         inside = sum(other_z)
         self._inside_hist.append((now, inside))
         horizon = now - (2 * self.compare_s + self.pending_max_s + 1.0)
         while self._inside_hist and self._inside_hist[0][0] < horizon:
             self._inside_hist.popleft()
 
-        dominant = door and others and zc(self.door_link) >= self.dominance * max(other_z, default=0.0)
+        door_z = max(zc(link) for link in self.door_links)     # A1.15: the strongest door link
+        dominant = door and others and door_z >= self.dominance * max(other_z, default=0.0)
         # (an OUT candidate is not "busy": every door rise in an occupied room makes one; if the normal OUT does
         # fire, `_last_cross_t` drops this episode)
         busy = self._pending_in is not None or self._decide is not None
