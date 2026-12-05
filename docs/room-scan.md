@@ -29,7 +29,7 @@ The result is a coarse heatmap drawn over the room, not a floor plan. The image 
 
 8. Reload the dashboard. The outline appears as a dashed line.
 9. Click "Scan room: current".
-10. Read the heatmap next to the dashed outline. The brightest area is the estimated peak. The caption says "two scans" when the comparison uses both scans.
+10. Read the heatmap next to the dashed outline. The brightest area is the estimated peak. The caption says "two scans" when the comparison uses both scans. It then shows the strongest drop in dB, which is the largest loss on any single line. If no line lost more than `scan.min_db` (3 dB, in `config/room.yaml`), the map shows no heatmap and the caption says "no change above 3 dB".
 
 While a scan runs, the door, zone and occupancy logic is paused. At the end of the scan, the head count is reset to zero, so a person walking around the room does not leave a wrong count.
 
@@ -43,6 +43,7 @@ Scan files are saved in `data/scans/` as `reference.json` and `current.json`. Th
 
 - **Hollow spots (missed).** The phone did not send enough packets during the window. The phone sends about 7 to 10 packets per second. Keep the hotspot screen on, or keep a client connected. A spot needs at least 8 packets per receiver.
 - **Heatmap empty.** Fewer than 3 usable lines. Check the hollow spots first.
+- **"no change above 3 dB" with an object placed.** The object is too small, not dense enough, or not between a mark and a receiver. Try a metal or water object, or move it onto a line.
 - **Everything lights up.** Something moved besides the object, or people stood in the room during a scan. Clear the room and run the scan again.
 
 ## How to say it in the demo
