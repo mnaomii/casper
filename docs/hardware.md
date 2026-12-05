@@ -44,6 +44,22 @@ Filled by A7.4 (real prices only; anything without a link or receipt is marked `
 
 | Item | Qty | Unit price | Currency | Source (shop link or receipt) | Line total |
 |---|---|---|---|---|---|
+| ESP32-CAM board (OV2640), node 0 | 1 | 67.04 | RON | [ArduShop](https://ardushop.ro/ro/esp32-si-esp8266/1374-modul-esp32-cu-camera-6427854020031.html) | 67.04 |
+| ESP32-C6 Super Mini (native USB, no bridge), node 1 | 1 | 51.73 | RON | [ArduShop](https://ardushop.ro/ro/wi-fi-si-bluetooth/2511-placa-de-dezvoltare-esp32-c6-super-mini-6427854038241.html) | 51.73 |
+| UNO R3 compatible board, USB-serial bridge for the ESP32-CAM | 1 | 25.40 | RON | [Optimus Digital](https://www.optimusdigital.ro/ro/placi-avr/1685-uno-r3-atmega328p-atmega16u2-placa-de-dezvoltare-compatibila-cu-arduino.html) | 25.40 |
+| Jumper wires female-male 20 cm, set of 10 (ESP32-CAM to Uno: 5V, GND, U0TXD, U0RXD, IO0) | 1 | 4.36 | RON | [ArduShop](https://ardushop.ro/ro/fire-dupont/8-10-x-fire-dupont-mama-tata-20cm-6427854039200.html) | 4.36 |
+| USB A-B data cable 1 m (Uno) | 1 | 8.22 | RON | [ArduShop](https://ardushop.ro/ro/cabluri-si-fire/1167-cablu-usb-a-b-1m-arduino-mega-uno-imprimanta-6427854016515.html) | 8.22 |
+| USB-A to USB-C data cable 1 m (ESP32-C6) | 1 | 5.88 | RON | [ArduShop](https://ardushop.ro/ro/cabluri-si-mufe-de-alimentare/914-cablu-usb-a-la-usb-c-1m-negru-6427854012159.html) | 5.88 |
+| RC522 RFID reader module | 1 | 9.99 | RON | [Optimus Digital](https://www.optimusdigital.ro/ro/wireless-rfid/67-modul-cititor-rfid-mfrc522.html) | 9.99 |
+| Phone hotspot (transmitter in ext mode) | 1 | 0.00 | RON | existing device | 0.00 |
+| Laptop (transmitter in ext mode) | 1 | 0.00 | RON | existing device | 0.00 |
+| **TOTAL per room** | | | RON | | **172.62** |
+
+Prices checked on 2026-12-05.
+
+- No power bank row: the relay fallback (A1.11) was not used for the measurements. In a real room the boards run from a USB wall socket; a power bank is only a demo convenience.
+- No charger row: the boards are powered from the laptop's USB ports (or any USB socket the room already has).
+- Laptops are out of scope (card A7.4); the laptop row above is the ext-mode transmitter, an existing device.
 
 ## esp-csi notes
 
