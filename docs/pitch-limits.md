@@ -2,6 +2,8 @@
 
 Plain answers to the questions a cyber-track jury usually asks. Each one is meant to be said out loud in about 15-20 seconds and ends with what production would do instead.
 
+Full threat model: [threat-model.md](threat-model.md).
+
 ## Why is there no TLS?
 
 The demo runs plain HTTP and WebSockets on a private hotspot that only our three laptops join, so we could focus the 48 hours on the detection logic. Every write call and the agent channel still need a shared token, and the portal keeps password hashes, not passwords. In production every hop would use TLS, the agents would use mutual TLS with pinned certificates, and the token would be replaced by per-device credentials.
