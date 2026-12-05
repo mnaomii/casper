@@ -74,12 +74,25 @@ def render_md(r: dict) -> str:
     return "\n".join([*out, FOOTER, ""])
 
 
+# Ink palette (dashboard/style.css) on screen; plain black on white when printed.
+_CSS = (
+    "body{margin:2rem auto;max-width:48rem;padding:0 1rem;background:#0b0c0e;color:#e6e8eb;"
+    "font:15px/1.55 'Segoe UI',system-ui,sans-serif}"
+    "h1{font-size:22px;font-weight:600;margin:0 0 1rem}"
+    "h2{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8b919a;margin:1.6rem 0 .4rem}"
+    "ul{margin:0;padding:0;list-style:none;background:#121417;border:1px solid #262a30;border-radius:12px}"
+    "li{white-space:pre-wrap;padding:8px 14px;border-top:1px solid #262a30}li:first-child{border-top:0}"
+    "hr{border:0;border-top:1px solid #262a30;margin:2rem 0 1rem}p{color:#8b919a;font-size:13px}"
+    "@media print{body{margin:0;max-width:none;background:#fff;color:#000}"
+    "ul{background:none;border-color:#ccc}li{border-color:#ccc}h2,p{color:#444}}"
+)
+
+
 def render_html(r: dict) -> str:
     body = [f'<h1>Incident report: {escape(r["alert"]["title"])}</h1>']
     for name, lines in _sections(r):
         items = "".join(f"<li>{escape(s)}</li>" for s in lines if s)
         body.append(f"<h2>{name}</h2><ul>{items}</ul>")
     return ("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Incident report</title><style>"
-            "body{font:15px/1.5 sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem}"
-            "li{white-space:pre-wrap}@media print{body{margin:0;max-width:none}}</style></head><body>"
+            + _CSS + "</style></head><body>"
             + "".join(body) + f"<hr><p>{escape(FOOTER)}</p></body></html>")

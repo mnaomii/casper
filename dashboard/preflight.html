@@ -3,22 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Body-vs-Logs: preflight</title>
+<title>Casper: preflight</title>
 <style>
-  body { margin: 0; padding: 16px; background: #11151c; color: #e6e9ef; font: 22px/1.4 system-ui, "Segoe UI", sans-serif; }
-  h1 { font-size: 28px; margin: 0 0 12px; }
-  button, input { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #3a4252; background: #1b212b; color: inherit; }
-  button { background: #3b6fd6; border: 0; color: #fff; cursor: pointer; }
-  label { display: block; margin: 12px 0 4px; }
-  #pf-test-lock { width: 22px; height: 22px; vertical-align: middle; }
-  #pf-summary { font-size: 32px; font-weight: 700; margin: 12px 0; }
-  #pf-summary.pf-ok { color: #2fb36d; }
-  #pf-summary.pf-fail { color: #e0464e; }
-  table { border-collapse: collapse; width: 100%; }
-  td { padding: 6px 10px; border-bottom: 1px solid #2a3240; }
-  tr.pf-ok td:first-child { color: #2fb36d; font-weight: 700; }
-  tr.pf-fail td:first-child { color: #e0464e; font-weight: 700; }
-  tr.pf-fail { background: #3a1d22; }
+  /* B2.18 Ink palette (dashboard/style.css): grey, colour only for state, amber on the one primary action */
+  body { margin: 0 auto; max-width: 56rem; padding: 24px 16px; background: #0b0c0e; color: #e6e8eb; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; }
+  button, input { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #262a30; background: #1a1d21; color: inherit; }
+  button { background: #f2b544; border-color: #f2b544; color: #1f1503; font-weight: 600; min-height: 32px; cursor: pointer; }
+  :focus-visible { outline: 2px solid #f2b544; outline-offset: 2px; }
+  label { display: block; margin: 12px 0 4px; color: #8b919a; }
+  #pf-test-lock { width: 16px; height: 16px; vertical-align: middle; }
+  #pf-summary { font-size: 22px; font-weight: 600; margin: 16px 0 12px; }
+  #pf-summary.pf-ok { color: #3fd69a; }
+  #pf-summary.pf-fail { color: #ff5a5f; }
+  table { border-collapse: collapse; width: 100%; background: #121417; border: 1px solid #262a30; border-radius: 12px; overflow: hidden; }
+  td { padding: 8px 12px; border-bottom: 1px solid #262a30; }
+  tr:last-child td { border-bottom: 0; }
+  tr.pf-ok td:first-child { color: #3fd69a; font-weight: 700; }
+  tr.pf-fail td:first-child { color: #ff5a5f; font-weight: 700; }
+  tr.pf-fail { background: #2a1416; }
 </style>
 </head>
 <body>
