@@ -129,8 +129,9 @@ class _Probe:
         self.engine.tick(now)
         frag = self.engine.state_fragment()
         p = self.anomaly.p(now) if self.anomaly is not None else None
+        alarm = self.anomaly.alarm(now) if self.anomaly is not None else None
         res, _ = self.monitor.tick(now, frag.get("occupancy", 0), frag.get("zones") or {}, ml=frag.get("ml"),
-                                   anomaly_p=p)
+                                   anomaly_p=p, anomaly_alarm=alarm)
         self.timeline.append({"t": now, "score": res["score"], "level": res["level"],
                               "evidence": res["evidence"], "reasons": [r["case"] for r in res["reasons"]]})
 

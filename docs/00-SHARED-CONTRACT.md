@@ -681,14 +681,14 @@ ml_intruder:                   # ML9 (#383, owner D): advisory intruder score, n
   presumed_evidence: 0.7
   zone_excess_evidence: 0.5
   long_crossing_evidence: 0.5
-  anomaly_p0: 0.95
+  anomaly_p0: 0.95             # only when no ML8 k-of-n alarm is given (live and eval give it)
   anomaly_model: null          # ML8 model path, e.g. data/ml/anomaly_model.npz; null = no anomaly term
   rise_tau_s: 0.3
   decay_half_life_s: 5.0
   levels: {elevated: 0.4, high: 0.7}
   weights: {ghost: 0.9, excess: 0.8, desk: 0.95, anomaly: 0.75}   # score = 1 - prod(1 - w_i * e_i)
 ```
-`ml_intruder` (owner D, in A's file): quote `"off"` (bare `off` is a YAML boolean, also read as off). Every key has the same default in `bvl/sensing/ml/intruder.py`.
+`ml_intruder` (owner D, in A's file): quote `"off"` (bare `off` is a YAML boolean, also read as off). Every key has the same default in `bvl/sensing/ml/intruder.py`. The anomaly term is the ML8 model's own `k` of `n` alarm (the rule its false-alarm rate was tuned with), scored every 0.1 s of record time. ML5 presence / count count only for a decision whose model was adopted (`state.ml.<decision>.adopted`).
 
 `nodes.<id>.kind` is `esp32` (default) or `ext`. An `ext` node is a phone or laptop that only appears as a CSI source (an ext slot, card A1.13): it has no port, no `HB`, and it counts as online while its CSI arrives. In the §14 state its `chip`, `fw`, `channel` and `last_seen` are `null`, so the tamper silent check covers ESP32s only. The 4-ESP32 square (all six links, no `kind`) is still valid.
 

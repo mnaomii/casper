@@ -145,8 +145,8 @@ def test_ml_count_plugs_in_without_code_change():
 
 def test_ml_from_fragment():
     assert ml_from_fragment(None)["ml_count"] is None
-    f = ml_from_fragment({"mode": "shadow", "presence": {"label": "empty", "p": 0.9, "used": False},
-                          "count": {"label": "2+", "p": 0.7}})
+    f = ml_from_fragment({"mode": "shadow", "presence": {"label": "empty", "p": 0.9, "used": False, "adopted": True},
+                          "count": {"label": "2+", "p": 0.7, "adopted": True}})
     assert f["ml_presence_p"] == pytest.approx(0.1) and f["ml_count"] == 2 and f["ml_count_p"] == 0.7
     assert ml_from_fragment({"mode": "off", "count": {"label": "1", "p": 1}})["ml_count"] is None
 
@@ -315,3 +315,85 @@ def test_shadow_does_not_change_rule_alerts(tmp_path):
         return sorted(e["type"] for e in seen if e["type"].startswith("alert."))
 
     assert alerts("off") == alerts("shadow") == ["alert.ghost"]
+
+
+# ---------------------------------------------------------------------- ML5 adoption, k-of-n anomaly alarm
+def test_ml_from_fragment_uses_only_adopted_models():
+    frag = {"mode": "shadow", "presence": {"label": "occupied", "p": 0.9, "used": False, "adopted": False},
+            "count": {"label": "2+", "p": 0.9, "used": False, "adopted": True}}
+    f = ml_from_fragment(frag)
+    assert f["ml_presence_p"] is None and f["ml_count"] == 2
+    legacy = ml_from_fragment({"mode": "auto", "presence": {"label": "occupied", "p": 0.8, "used": True},
+                               "count": {"label": "1", "p": 0.8}})
+    assert legacy["ml_presence_p"] == pytest.approx(0.8) and legacy["ml_count"] is None
+
+
+def test_not_adopted_ml_count_does_not_raise_excess():
+    m = IntruderMonitor({})
+    m.on_event({"type": "badge.swipe", "ts": 0.0, "data": {"authorized": True}})
+    m.on_event({"type": "door.cross", "ts": 1.0, "data": {"direction": "in"}})
+    frag = {"mode": "shadow", "count": {"label": "2+", "p": 0.95, "adopted": False}}
+    for k in range(30):
+        res, _ = m.tick(1.0 + k / 10, 1, zones(desk="o"), ml=frag)
+    assert res["level"] == "low"
+
+
+def test_anomaly_alarm_replaces_p_and_needs_nobody_badged():
+    s = IntruderScorer()
+    ev = IntruderEvidence(anomaly_p=1.0, anomaly_alarm=False)
+    s.update(0.0, ev)
+    assert s.update(3.0, ev)["evidence"]["anomaly"] == 0.0      # p alone does not count when an alarm flag is given
+    r = s.update(6.0, IntruderEvidence(anomaly_p=0.2, anomaly_alarm=True))
+    assert r["evidence"]["anomaly"] == 1.0
+    r = s.update(9.0, IntruderEvidence(badged_inside=1, occupancy=1, anomaly_alarm=True))
+    assert r["evidence"]["anomaly"] == 0.0
+
+
+class _FakeFx:
+    def vector(self, t):
+        return [t]
+
+
+class _FakeModel:
+    """Windows from t >= 1.0 are odd; 3 of the last 5 -> alarm."""
+
+    def __init__(self):
+        self.scored = []
+
+    def persistence(self):
+        from bvl.sensing.ml.anomaly import Persistence
+
+        return Persistence(3, 5)
+
+    def score(self, x):
+        self.scored.append(round(x[0], 3))
+        return {"score": 0.0, "p": 0.99 if x[0] >= 1.0 else 0.1, "odd": x[0] >= 1.0}
+
+
+def make_feed():
+    from bvl.core.intruder_live import AnomalyFeed
+
+    model = _FakeModel()
+    feed = AnomalyFeed.__new__(AnomalyFeed)
+    feed.__init__(model, ["0-3"])
+    feed.fx = _FakeFx()
+    return feed, model
+
+
+def test_anomaly_feed_scores_every_stride_and_applies_k_of_n():
+    feed, model = make_feed()
+    alarms = {}
+    for k in range(0, 8):                       # caller ticks every 0.2 s, windows are every 0.1 s
+        t = 0.6 + 0.2 * k
+        alarms[round(t, 1)] = feed.alarm(t)
+    assert model.scored[:4] == [0.6, 0.7, 0.8, 0.9]
+    assert len(model.scored) == 15               # 0.6 .. 2.0 in 0.1 s steps
+    assert alarms[1.0] is False and alarms[1.2] is True    # odd windows 1.0, 1.1, 1.2 -> 3 of 5
+    assert feed.p(2.0) == pytest.approx(0.99)
+
+
+def test_anomaly_feed_catch_up_is_bounded():
+    feed, model = make_feed()
+    feed.alarm(0.0)
+    feed.alarm(10.0)                             # a 10 s stall scores at most max_catchup windows
+    assert len(model.scored) == 1 + feed.max_catchup and model.scored[-1] == pytest.approx(10.0)
