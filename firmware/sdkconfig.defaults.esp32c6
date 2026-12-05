@@ -1,0 +1,3 @@
+# Picked up by ESP-IDF automatically when the target is esp32c6 (next to sdkconfig.defaults).
+# The ESP32-C6 mini has only its native USB port: console and commands go over USB-Serial-JTAG.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

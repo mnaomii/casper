@@ -1,0 +1,5 @@
+# Demo build for the 2-board layout (card A1.13): both ESP32s accept CSI from the laptop and the phone hotspot.
+# Build per chip (one binary per target, same settings):
+#   idf.py -B build-demo-<chip> -D IDF_TARGET=<chip> -D SDKCONFIG=build-demo-<chip>/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.ext" build
+CONFIG_BVL_EXT_TX_MODE=y
+CONFIG_BVL_EXT_MAX_HZ=20
