@@ -48,7 +48,7 @@ def cli_run(files):
     out.write_text("# Evaluation results\n\n## Zone accuracy\n\nkeep me\n", encoding="utf-8")
     js = d / "ml" / "baseline.json"
     rc = bl.main(["--empty", str(empty), "--session", str(s1[0]), str(s1[1]), "--session", str(s2[0]), str(s2[1]),
-                  "--out", str(out), "--json", str(js)])
+                  "--out", str(out), "--json", str(js), "--config", str(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml")])
     return rc, out, js, json.loads(js.read_text(encoding="utf-8"))
 
 
@@ -111,7 +111,7 @@ def test_markdown_section_created_then_replaced(cli_run, files):
         assert h in text
     assert "`ml-in-100200.jsonl`" in text
     rc = bl.main(["--empty", str(empty), "--session", str(s1[0]), str(s1[1]),
-                  "--out", str(out), "--json", str(d / "ml" / "b2.json")])
+                  "--out", str(out), "--json", str(d / "ml" / "b2.json"), "--config", str(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml")])
     assert rc == 0
     text2 = out.read_text(encoding="utf-8")
     assert text2.count("## ML baseline") == 1

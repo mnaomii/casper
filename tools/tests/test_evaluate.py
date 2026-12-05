@@ -12,7 +12,7 @@ from tools.eval import evaluate as ev  # noqa: E402
 from bvl.sensing.synth import SCENARIOS, synth_lines, write_jsonl  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-CFG = ev.load_config(ROOT / "config" / "room.yaml")
+CFG = ev.load_config(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml")   # square layout the synthetic scenarios were written for
 START = 2000.0
 HEADINGS = ["## Zone accuracy", "## Door crossings", "## Latency", "## Blinding", "## Failures"]
 

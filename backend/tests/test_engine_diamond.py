@@ -6,6 +6,7 @@ import yaml
 from bvl.sensing import SensingEngine
 
 ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
+SQUARE = Path(__file__).resolve().parent / "fixtures" / "room_square.yaml"
 DIAMOND = {
     "nodes": {0: {"name": "C6", "pos": [0.0, 1.5]}, 1: {"name": "Laptop", "pos": [1.5, 3.0], "kind": "ext"},
               2: {"name": "Phone", "pos": [1.5, 0.0], "kind": "ext"}, 3: {"name": "CAM", "pos": [3.0, 1.5]}},
@@ -40,6 +41,14 @@ def test_door_links_stay_required_at_calibration(tmp_path):
 
 
 def test_square_layout_unchanged(tmp_path):
-    cfg = yaml.safe_load(ROOM.read_text(encoding="utf-8"))
+    cfg = yaml.safe_load(SQUARE.read_text(encoding="utf-8"))
     eng = SensingEngine(cfg, lambda e: None, calibration_path=tmp_path / "cal.json")
-    assert eng.door.door_links == [str(cfg["door"]["link"])]
+    assert eng.door.door_links == ["0-3"]
+    assert eng.classifier.templates["desk"].tolist() == [1.0, 0.1, 0.1, 0.6, 0.6]   # square side + diagonals
+
+
+def test_live_room_yaml_is_the_diamond(tmp_path):
+    cfg = yaml.safe_load(ROOM.read_text(encoding="utf-8"))
+    assert cfg["door"]["link"] == DIAMOND["door"]["link"] and cfg["door"]["side"] == "top"
+    assert {n: c["pos"] for n, c in cfg["nodes"].items()} == {n: c["pos"] for n, c in DIAMOND["nodes"].items()}
+    assert {z: c["links"] for z, c in cfg["zones"].items()} == {z: c["links"] for z, c in DIAMOND["zones"].items()}

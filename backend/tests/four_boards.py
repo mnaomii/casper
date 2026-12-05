@@ -1,8 +1,8 @@
 """4-ESP32 layout for engine tests that use the synthetic 4-node stream (``bvl.sensing.synth``).
 
-``config/room.yaml`` describes the 2-board demo layout (A1.14). The generic engine behaviour (6 links, zones
-from geometry, door FSM) is still tested on the full square, so these tests take room.yaml and put the
-original 4 nodes and 6 links back.
+The generic engine behaviour (6 links, zones from geometry, door FSM) is still tested on the full square,
+so these tests take the square 2-board fixture (``fixtures/room_square.yaml``; ``config/room.yaml`` is the
+diamond layout since A1.15) and put the original 4 nodes and 6 links back.
 """
 
 from __future__ import annotations

@@ -12,7 +12,7 @@ from bvl.sensing.calibration import CalibrationError
 from bvl.sensing import SensingEngine
 from bvl.sensing.synth import SCENARIOS, drive, synth_lines
 
-ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
+ROOM = Path(__file__).resolve().parent / "fixtures" / "room_square.yaml"   # square layout (A1.14); config/room.yaml is the diamond
 ESP32 = (0, 3)
 EXT = (1, 2)
 

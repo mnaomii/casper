@@ -18,7 +18,7 @@ from bvl.core.intruder_live import AnomalyFeed  # noqa: E402
 from bvl.ingest.parser import parse_line  # noqa: E402
 from bvl.sensing.ml.anomaly import AnomalyModel  # noqa: E402
 
-ROOM = sim.Room.load(ROOT / "config" / "room.yaml")
+ROOM = sim.Room.load(ROOT / "backend" / "tests" / "fixtures" / "room_square.yaml")   # square layout; config/room.yaml is the diamond (A1.15)
 STRIDE = 0.2
 SECONDS = 50.0
 T0 = 1_800_000_000.0
