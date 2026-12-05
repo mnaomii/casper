@@ -4,7 +4,7 @@ For each directed stream ``(src, node)``:
 
 1. normalise every packet by its mean amplitude (removes AGC jumps),
 2. optionally Hampel-filter each subcarrier over the last 5 packets,
-3. keep the last ``window_s`` seconds,
+3. keep the last ``window_s`` seconds (slow streams widen up to ``max_window_s``, see ``_directed_score``),
 4. score = mean over subcarriers of the standard deviation over time.
 
 The undirected link score is the mean of its two directions. A still room
@@ -36,13 +36,17 @@ class _Stream:
 
 class CsiLinkTracker:
     def __init__(self, links: list[str], *, window_s: float = 1.0, hampel: bool = False,
-                 rate_window_s: float = 2.0, min_packets: int = 10):
+                 rate_window_s: float = 2.0, min_packets: int = 10,
+                 max_window_s: float = 5.0, min_floor: int = 4):
         self.links = list(links)
         self._link_set = set(self.links)
         self.window_s = float(window_s)
         self.hampel = bool(hampel)
         self.rate_window_s = float(rate_window_s)
         self.min_packets = int(min_packets)
+        # rate-aware windows: never narrower than window_s, never fewer than 2 packets
+        self.max_window_s = max(float(max_window_s), self.window_s)
+        self.min_floor = max(2, min(int(min_floor), self.min_packets))
         self._streams: dict[tuple[int, int], _Stream] = {}
         self._node_rx: dict[int, collections.deque] = collections.defaultdict(collections.deque)
 
@@ -73,7 +77,7 @@ class CsiLinkTracker:
 
     # ------------------------------------------------------------------ helpers
     def _trim(self, st: _Stream, now: float) -> None:
-        lo = now - self.window_s
+        lo = now - self.max_window_s     # keep the widest window; _directed_score narrows it
         while st.window and st.window[0][0] < lo:
             st.window.popleft()
         lo_r = now - self.rate_window_s
@@ -81,13 +85,32 @@ class CsiLinkTracker:
             st.pkts.popleft()
 
     def _directed_score(self, src: int, node: int, now: float) -> float | None:
+        """Motion score of one directed stream, or None if it is too sparse.
+
+        Rate-aware window: a fast stream (>= ``min_packets`` packets in
+        ``window_s``) uses exactly the last ``window_s`` seconds, as before. A
+        slow stream widens its window up to ``max_window_s`` and uses the most
+        recent packets (at most ``min_packets``) there; it returns None only
+        below ``min_floor`` packets within ``max_window_s``. Each link is
+        z-scored against its own empty-room baseline, so what matters is that
+        a stream always gets the same window policy, not that the window
+        length is equal across links.
+        """
         st = self._streams.get((src, node))
         if st is None:
             return None
         self._trim(st, now)
-        if len(st.window) < self.min_packets:
-            return None
-        arr = np.vstack([a for _, a in st.window])
+        lo = now - self.window_s
+        win = [a for t, a in st.window if t >= lo]
+        if len(win) < self.min_packets:
+            # slow stream (ext transmitter, 1-7 Hz): widen to max_window_s
+            win = [a for _, a in st.window]
+            if len(win) < self.min_floor:
+                return None
+            if len(win) >= self.min_packets:
+                # enough packets: use only the shortest span that holds min_packets
+                win = win[-self.min_packets:]
+        arr = np.vstack(win)
         return float(np.std(arr, axis=0).mean())
 
     @staticmethod

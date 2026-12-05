@@ -29,6 +29,8 @@ sensing:
   channel: 6
   probe_rate_hz: 50
   window_s: 1.0
+  max_window_s: 5.0            # slow streams (ext transmitters, 1-7 Hz) widen their window up to this
+  min_floor: 4                 # a slow stream needs at least this many packets in max_window_s, else no score
   z_on: 5.0
   z_off: 3.0
   z_on_s: 0.3                  # z must exceed z_on this long to become active
