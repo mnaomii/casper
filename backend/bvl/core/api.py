@@ -1,10 +1,73 @@
-"""REST + /ws/ui routes (contract §12), part a."""
+"""REST + WebSocket routes (contract §12): part a, B1.6 agent control, part b."""
+import asyncio
+import logging
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from bvl.core.config import load_yaml
+from bvl.core.engine import ENGINE_ERROR
+from bvl.core.events import make_event
 from bvl.core.security import report_auth_failure, token_ok
 
+try:
+    from bvl import csf
+except ImportError:  # D6.2 not merged yet: /api/csf serves the fallback below
+    csf = None
+
+log = logging.getLogger("bvl")
+
 MARKER = "<!--BVL_TOKEN_SCRIPT-->"
+CSF_FALLBACK = {"functions": {"GV": "Govern", "ID": "Identify", "PR": "Protect", "DE": "Detect", "RS": "Respond",
+                              "RC": "Recover"}, "categories": {}, "subcategories": {}}
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(strict=True)  # no silent coercion at the trust boundary ("6" is not a channel)
+
+
+class AuthReq(_Body):
+    user: str
+    source_ip: str
+    kind: Literal["web", "api", "windows"]
+    host_hint: str | None = None
+
+
+class IngestReq(_Body):
+    lines: list[str]
+    origin: str = "replay"
+
+
+class CalibrateEmptyReq(_Body):
+    seconds: int = Field(30, ge=1, le=300)
+
+
+class CalibrateZoneReq(_Body):
+    zone: str = Field(min_length=1)
+    seconds: int = Field(20, ge=1, le=300)
+
+
+class ChannelReq(_Body):
+    channel: int = Field(ge=1, le=13)
+
+
+class RecordReq(_Body):
+    action: Literal["start", "stop"]
+    scenario: str | None = Field(None, pattern=r"^[a-z0-9-]{1,40}$")
+
+
+class ApsReq(_Body):
+    aps: list[dict]
+
+
+async def parse(request: Request, model: type[_Body]) -> _Body:
+    """Validate a JSON body after the token check (a dependency), so unauthenticated callers always get 401."""
+    try:
+        return model.model_validate_json(await request.body() or b"{}")
+    except ValidationError as e:  # also covers malformed JSON; never echo the input back
+        raise HTTPException(422, e.errors(include_url=False, include_input=False, include_context=False))
 
 
 def build_router(rt) -> APIRouter:
@@ -72,6 +135,118 @@ def build_router(rt) -> APIRouter:
     @router.websocket("/ws/agent")
     async def ws_agent(ws: WebSocket):
         await rt.hub.handle_ws(ws)
+
+    @router.post("/api/ingest/lines", dependencies=[Depends(require_token)])
+    async def ingest_lines(request: Request):
+        body = await parse(request, IngestReq)
+        return {"accepted": sum(1 for line in body.lines if rt.ingest.feed_line(line, origin=body.origin))}
+
+    @router.post("/api/auth/check", dependencies=[Depends(require_token)])
+    async def auth_check(request: Request):
+        req = (await parse(request, AuthReq)).model_dump(exclude_none=True)
+        try:
+            return await rt.engine.auth_check(req)
+        except Exception:  # engine missing or broken: fail closed (§13.3)
+            log.exception("auth check failed closed")
+            return dict(ENGINE_ERROR)
+
+    def set_armed(armed: bool) -> dict:
+        rt.bus.publish(make_event("system.armed", source="operator", title="Armed" if armed else "Disarmed",
+                                  data={"armed": armed, "by": "operator"}, clock=rt.clock))
+        return rt.state.snapshot()
+
+    @router.post("/api/control/arm", dependencies=[Depends(require_token)])
+    async def control_arm():
+        return set_armed(True)
+
+    @router.post("/api/control/disarm", dependencies=[Depends(require_token)])
+    async def control_disarm():
+        return set_armed(False)
+
+    calibrations: set[asyncio.Task] = set()  # strong refs: the loop keeps only weak ones
+
+    def calibration_done(task: asyncio.Task) -> None:
+        calibrations.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            log.warning("calibration failed: %s", task.exception())
+
+    async def calibrate(start):
+        if rt.sensing is None:
+            return JSONResponse({"detail": "sensing not available"}, status_code=503)
+        task = asyncio.create_task(start(rt.sensing))
+        await asyncio.sleep(0)  # let it reach its first await: A's begin_* checks raise right away
+        if task.done() and task.exception() is not None:
+            e = task.exception()
+            return JSONResponse({"detail": str(e)}, status_code=422 if isinstance(e, ValueError) else 409)
+        calibrations.add(task)
+        task.add_done_callback(calibration_done)
+        return {"ok": True}
+
+    @router.post("/api/control/calibrate_empty", dependencies=[Depends(require_token)])
+    async def calibrate_empty(request: Request):
+        body = await parse(request, CalibrateEmptyReq)
+        return await calibrate(lambda s: s.calibrate_empty(body.seconds))
+
+    @router.post("/api/control/calibrate_zone", dependencies=[Depends(require_token)])
+    async def calibrate_zone(request: Request):
+        body = await parse(request, CalibrateZoneReq)
+        return await calibrate(lambda s: s.calibrate_zone(body.zone, body.seconds))
+
+    @router.post("/api/control/reset_count", dependencies=[Depends(require_token)])
+    async def reset_count():
+        if hasattr(rt.sensing, "reset_count"):
+            rt.sensing.reset_count()
+        if rt.state.mode == "sim":
+            rt.state.reset_sim()
+        return rt.state.snapshot()
+
+    @router.post("/api/control/channel", dependencies=[Depends(require_token)])
+    async def control_channel(request: Request):
+        body = await parse(request, ChannelReq)
+        try:
+            ok = rt.ingest.broadcast_command(f"CH {body.channel}")
+        except (AttributeError, NotImplementedError):  # A's pipeline has no broadcast_command yet
+            ok = False
+        if not ok:
+            return JSONResponse({"detail": "channel control not available"}, status_code=503)
+        return {"ok": True}
+
+    @router.post("/api/control/record", dependencies=[Depends(require_token)])
+    async def control_record(request: Request):
+        body = await parse(request, RecordReq)
+        if body.action == "start" and body.scenario is None:
+            raise HTTPException(422, "scenario required to start a recording")
+        try:
+            file = rt.ingest.record(body.action, body.scenario)
+        except (AttributeError, NotImplementedError):
+            return JSONResponse({"detail": "recorder not available"}, status_code=503)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return {"ok": True, "file": file}
+
+    @router.get("/api/config/room")
+    def config_room():
+        if not (rt.root / "config" / "room.yaml").exists():
+            return JSONResponse({"detail": "room.yaml missing"}, status_code=404)
+        return load_yaml("room", rt.root)
+
+    @router.get("/api/csf")
+    def csf_dict():
+        return csf.as_dict() if csf is not None else CSF_FALLBACK
+
+    @router.post("/api/radio/aps", dependencies=[Depends(require_token)])
+    async def radio_aps(request: Request):
+        rt.state.radio["aps"] = (await parse(request, ApsReq)).aps  # snapshot()["radio"] serves it
+        return {"ok": True}
+
+    if rt.sensing is None:
+        log.warning("no sensing engine: /ws/sensing disabled")
+    else:
+        try:
+            from bvl.sensing.debug_ws import make_sensing_ws
+            router.add_api_websocket_route("/ws/sensing", make_sensing_ws(rt.sensing))
+        except ImportError:
+            log.warning("bvl.sensing.debug_ws missing: /ws/sensing disabled")
 
     @router.get("/", response_class=HTMLResponse)
     @router.get("/index.html", response_class=HTMLResponse)
