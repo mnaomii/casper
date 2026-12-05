@@ -32,9 +32,13 @@ sensing:
   window_s: 1.0
   max_window_s: 5.0            # slow streams (ext transmitters, 1-7 Hz) widen their window up to this
   min_floor: 4                 # a slow stream needs at least this many packets in max_window_s, else no score
-  z_on: 5.0
+  # z_on / z_on_s were 5.0 / 0.3. In a 2-min empty-room recording (2026-12-05, 2-board layout) the ext links
+  # and the door link crossed z 5 for up to 3 s (0-2 active 26 % of the time, 0-3 11 %), which made 5 phantom
+  # door "in"s. 8.0 / 0.6 gave 0 phantoms there and lost no entries on 12 simulated sessions (tools/ml/simulate.py).
+  # The link "active" flags only drive the door state machine and the link display; zones use the raw z.
+  z_on: 8.0
   z_off: 3.0
-  z_on_s: 0.3                  # z must exceed z_on this long to become active
+  z_on_s: 0.6                  # z must exceed z_on this long to become active
   z_off_s: 1.5                 # z must stay below z_off this long to become inactive
   # ML5 (#371, owner C): "off" | "shadow" (models run, output published only) | "auto" (an *adopted* model,
   # one that beat the rules on held-out sessions, picks the zone / clears a presumed body). No model file -> rules.

@@ -85,6 +85,28 @@ def test_bank():
     assert sum(out.values()) == 1
 
 
-def test_defaults_match_room_yaml():
+def test_code_defaults():
+    # the code defaults stay at the original card values; config/room.yaml is stricter (see below)
     h = LinkHysteresis()
     assert (h.z_on, h.z_off, h.on_s, h.off_s) == (5.0, 3.0, 0.3, 1.5)
+
+
+def _room_bank():
+    from bvl.core.config import load_yaml
+    sensing = load_yaml("room")["sensing"]
+    return HysteresisBank(LINKS, **sensing), sensing
+
+
+def test_room_yaml_ignores_empty_room_noise():
+    # empty-room noise seen on 2026-12-05: a link at z 6-9 for about half a second (made phantom door "in"s)
+    bank, sensing = _room_bank()
+    assert sensing["z_on"] >= 8.0 and sensing["z_on_s"] >= 0.6
+    seen = [bank.update({"0-3": 9.0}, t(k))["0-3"] for k in range(6)]          # 0.0 .. 0.5 s
+    seen += [bank.update({"0-3": 0.0}, t(k))["0-3"] for k in range(6, 30)]
+    assert not any(seen)
+
+
+def test_room_yaml_still_sees_a_person():
+    bank, _ = _room_bank()
+    out = [bank.update({"0-3": 15.0}, t(k))["0-3"] for k in range(12)]       # 1.1 s of real motion
+    assert out[-1] is True
