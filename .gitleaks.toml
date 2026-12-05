@@ -1,9 +1,11 @@
 [extend]
 useDefault = true
 
+# Allow only the documented placeholder values, so a real token in any file (even .env.example) is still caught.
 [allowlist]
-description = "placeholder tokens in .env.example and task docs"
-paths = [
-  '''^\.env\.example$''',
-  '''^docs/tasks/[A-Z]-tasks\.md$''',
+description = "documented placeholder tokens, not secrets"
+regexTarget = "secret"
+regexes = [
+  '''^REPLACE_WITH_[A-Z0-9_]+$''',
+  '''^0123456789abcdef0123456789abcdef$''',
 ]
