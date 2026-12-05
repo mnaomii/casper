@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from bvl.core.agents import AgentHub
 from bvl.core.api import build_router
 from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
@@ -59,6 +60,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     bus.add_listener(state.apply_event)
     rt = Runtime(root=root or repo_root(), token=env["BVL_TOKEN"], salt=env["BVL_SALT"] or "", room_cfg=room_cfg,
                  hosts_cfg=hosts_cfg, rules_cfg=rules_cfg, bus=bus, state=state)
+    rt.hub = AgentHub(rt)
     try:
         from bvl.sensing.engine import SensingEngine
         rt.sensing = SensingEngine(room_cfg, rt.emit)
