@@ -20,6 +20,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "nvs.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -302,6 +303,59 @@ static void cmd_rate(const char *arg)
     bvl_reply_ack(cmd);
 }
 
+// CH <c> (A1.8): change the sensing channel now and keep it in NVS "bvl"/"channel".
+static uint8_t load_channel(void)
+{
+    nvs_handle_t h;
+    uint8_t ch = 0;
+    if (nvs_open("bvl", NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u8(h, "channel", &ch) != ESP_OK) {
+            ch = 0;
+        }
+        nvs_close(h);
+    }
+    return (ch >= 1 && ch <= 13) ? ch : (uint8_t)CONFIG_BVL_DEFAULT_CHANNEL;
+}
+
+static esp_err_t save_channel(uint8_t ch)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("bvl", NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_u8(h, "channel", ch);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
+static void cmd_ch(const char *arg)
+{
+    char cmd[32];
+    char *end = NULL;
+    long c = strtol(arg, &end, 10);
+    snprintf(cmd, sizeof cmd, "CH %s", arg);
+    if (arg[0] == '\0' || end == NULL || *end != '\0' || c < 1 || c > 13) {
+        bvl_reply_nak(cmd, "bad_arg");
+        return;
+    }
+    esp_err_t err = esp_wifi_set_channel((uint8_t)c, WIFI_SECOND_CHAN_NONE);
+    if (err != ESP_OK) {
+        bvl_reply_nak(cmd, esp_err_to_name(err));
+        return;
+    }
+    s_channel = (uint8_t)c;
+    if (save_channel((uint8_t)c) != ESP_OK) {
+        bvl_reply_nak(cmd, "nvs");          // channel is changed but will not survive a reboot
+        return;
+    }
+    snprintf(cmd, sizeof cmd, "CH %ld", c);
+    bvl_reply_ack(cmd);
+}
+
 // ------------------------------------------------------------------ start
 static esp_err_t set_phy_rate(void)
 {
@@ -334,6 +388,7 @@ esp_err_t bvl_csi_start(void)
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);
     esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    s_channel = load_channel();              // NVS set by CH (A1.8), else Kconfig default; bvl_io_start inits NVS
     err = esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
     if (err != ESP_OK) {
         log_err("set_channel", err);
@@ -369,6 +424,7 @@ esp_err_t bvl_csi_start(void)
     }
 
     bvl_io_register_command("RATE", cmd_rate);
+    bvl_io_register_command("CH", cmd_ch);
     xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
     xTaskCreate(hb_task, "bvl_hb", HB_TASK_STACK, NULL, HB_TASK_PRIO, NULL);
     return ESP_OK;
