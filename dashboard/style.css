@@ -45,3 +45,19 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 16px;min-he
 #controls{display:flex;gap:12px;padding:10px 16px;border-top:1px solid #1c2733}
 #toast{position:fixed;bottom:70px;left:16px;background:#1c2733;border:1px solid #4fc3f7;padding:8px 14px;border-radius:6px}
 #toast:empty{display:none}
+#mode-badge{font-size:28px;font-weight:700;padding:0 12px;border-radius:6px}
+#mode-badge.mode-live{color:#81c784}
+#mode-badge.mode-replay{background:#ff9100;color:#0b0f14}
+#mode-badge.mode-sim{background:#d500f9;color:#fff}
+.node-dot{display:inline-block;width:16px;height:16px;border-radius:50%;margin-left:6px;vertical-align:middle;border:2px solid #90a4ae}
+.node-dot[data-status=online]{background:#81c784;border-color:#81c784}
+.node-dot[data-status=offline]{background:#ff5252;border-color:#ff5252}
+.agent-chip{margin-right:8px;padding:0 8px;border:1px solid #3a4a5a;border-radius:12px}
+.agent-chip[data-status=disconnected]{color:#ff5252;border-color:#ff5252}
+.agent-chip[data-status=isolated]{color:#ffab40;border-color:#ffab40}
+.agent-chip[data-status=locked]{color:#ffee58;border-color:#ffee58}
+#sensing-status.bad{color:#ff5252;font-weight:700}
+#sensing-status.warn{color:#ffab40}
+#sensing-status.ok{color:#81c784}
+#conn-status.conn-ok{color:#81c784}
+#conn-status.conn-bad{color:#ff5252}
