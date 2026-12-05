@@ -392,3 +392,77 @@ def test_exfil_custom_cooldown(bindings):
     _spike(ctx, rule, st, at=0)
     _spike(ctx, rule, st, at=11)
     assert len(ctx.alerts) == 2
+
+
+# --- LoginVsBodyRule: windows logons ---
+def _winlogon(ctx, rule, st, *, ok=True, logon_type=10, kind="windows", at=0, user="ana"):
+    return ctx.feed(rule, st, "auth.attempt", at=at, host="DESK-01",
+                    data={"user": user, "source_ip": None, "kind": kind, "password_ok": ok,
+                          "event_id": 4624 if ok else 4625, "logon_type": logon_type})
+
+
+def test_winlogon_rdp_empty_desk_alert_and_lock(bindings):
+    rule, ctx, st = LoginVsBodyRule(bindings), FakeCtx(), FakeState()
+    ev = _winlogon(ctx, rule, st)
+    ctx.tick(rule, st, 1.0)
+    assert ctx.alerts == []
+    ctx.tick(rule, st, 2.5)
+    assert len(ctx.alerts) == 1
+    a = ctx.alerts[0]
+    assert a["type"] == "alert.login_no_body" and a["severity"] == "high"
+    assert a["title"] == "Windows logon for ana on DESK-01 with nobody at the desk"
+    assert a["data"]["explanation"] == ("Ana logged on to DESK-01 through Windows remote desktop while nobody was "
+                                        "at the desk. Treating it as stolen credentials: DESK-01 locked.")
+    assert a["data"]["response"] == "DESK-01 locked" and a["data"]["csf"] == LOGIN_CSF
+    assert a["data"]["kind"] == "windows" and a["data"]["logon_type"] == 10
+    assert a["related"] == [ev["id"]]
+    assert ctx.commands == [("DESK-01", "lock", None)]
+    ctx.tick(rule, st, 3.0)
+    assert len(ctx.alerts) == 1
+
+
+def test_winlogon_with_body_nothing(bindings):
+    rule, ctx, st = LoginVsBodyRule(bindings), FakeCtx(), FakeState(occupied={"desk"})
+    _winlogon(ctx, rule, st)
+    ctx.tick(rule, st, 2.5)
+    assert ctx.alerts == [] and ctx.commands == []
+
+
+def test_winlogon_failed_ignored(bindings):
+    rule, ctx, st = LoginVsBodyRule(bindings), FakeCtx(), FakeState()
+    _winlogon(ctx, rule, st, ok=False)
+    ctx.tick(rule, st, 2.5)
+    assert ctx.alerts == [] and ctx.commands == []
+
+
+def test_winlogon_sensing_blinded_nothing(bindings):
+    rule, ctx, st = LoginVsBodyRule(bindings), FakeCtx(), FakeState(sensing="blinded")
+    _winlogon(ctx, rule, st)
+    ctx.tick(rule, st, 2.5)
+    assert ctx.alerts == [] and ctx.commands == []
+
+
+def test_winlogon_web_kind_ignored(bindings):
+    rule, ctx, st = LoginVsBodyRule(bindings), FakeCtx(), FakeState()
+    _winlogon(ctx, rule, st, kind="web")
+    ctx.tick(rule, st, 2.5)
+    assert ctx.alerts == [] and ctx.commands == []
+
+
+def test_winlogon_local_no_rdp_wording_and_lock_off(bindings):
+    rule = LoginVsBodyRule(bindings)
+    ctx, st = FakeCtx({"login_vs_body": {"lock_on_deny": False}}), FakeState()
+    _winlogon(ctx, rule, st, logon_type=2)
+    ctx.tick(rule, st, 2.5)
+    a = ctx.alerts[0]
+    assert a["data"]["explanation"] == ("Ana logged on to DESK-01 through Windows while nobody was at the desk. "
+                                        "Treating it as stolen credentials.")
+    assert a["data"]["response"] == "alert only" and ctx.commands == []
+
+
+def test_winlogon_body_arrives_in_grace(bindings):
+    rule, ctx, st = LoginVsBodyRule(bindings), FakeCtx(), FakeState()
+    _winlogon(ctx, rule, st)
+    st.occupied.add("desk")
+    ctx.tick(rule, st, 2.5)
+    assert ctx.alerts == []

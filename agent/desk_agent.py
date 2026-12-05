@@ -33,6 +33,7 @@ import isolation  # noqa: E402
 import module_loader  # noqa: E402
 import procctl  # noqa: E402
 import session_monitor  # noqa: E402
+import winlog  # noqa: E402
 import websockets  # noqa: E402
 import yaml  # noqa: E402
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI  # noqa: E402
@@ -355,6 +356,9 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
     agent.add_ticker("failsafe", lambda: iso.failsafe_tick(cfg["isolation_failsafe_min"], agent.emit), 1.0)
     mon = exfil_monitor.ExfilMonitor(cfg["host"], cfg["exfil"], Allowlist.from_file(), agent.emit)
     agent.add_ticker("exfil", mon.sample, cfg["exfil"]["sample_s"])
+    if cfg.get("windows_security_log"):
+        wlm = winlog.WinSecurityLogMonitor(cfg["host"], cfg["user"], agent.emit)
+        agent.add_ticker("winlog", wlm.tick, 2.0)
     sm = session_monitor.SessionMonitor(cfg["host"], cfg["user"], agent.emit, lambda: agent.last_lock_cmd_ts)
     agent.add_ticker("session", sm.tick, 0.5)
     module_loader.register_modules(
