@@ -211,7 +211,7 @@ Your own page, served by B's backend at `/sensing.html`, using the same `/ws/ui`
 
 | ID | Task | Priority |
 |---|---|---|
-| A7.1 | `label_session.py`: operator presses keys (`1` door, `2` desk, `3` workbench, `4` rack, `0` empty, `i`/`o` door in/out, `t` tailgate, `f` foil on, `r` foil removed, `b` badge tap; `--unattended --label 0 --hours N` for overnight runs) while someone walks; labels saved with timestamps next to a raw recording. Label names: `door`, `desk`, `workbench`, `rack`, `empty`, `in`, `out`, `tailgate`, `foil_on`, `foil_off`, `badge` | should |
+| A7.1 | `label_session.py`: operator presses keys (`1` door, `2` desk, `3` workbench, `4` rack, `0` empty, `i`/`o` door in/out, `t` tailgate, `f` foil on, `r` foil removed, `b` badge tap; `--unattended --label 0 --hours N`, default 2, for empty-room runs up to 2 h) while someone walks; labels saved with timestamps next to a raw recording. Label names: `door`, `desk`, `workbench`, `rack`, `empty`, `in`, `out`, `tailgate`, `foil_on`, `foil_off`, `badge` | should |
 | A7.2 | `evaluate.py`: replay labelled recordings through the pipeline, compute zone accuracy, a confusion matrix, door in/out precision/recall, detection latency; write `docs/eval-results.md` + a PNG chart | should |
 | A7.3 | Run: 10 walk-ins per zone, 20 single door crossings, 10 paired (tailgate) crossings, 5 foil tests. Report honestly, including failures | should |
 | A7.4 | Hardware cost per room with real prices (boards, cables/hub or power banks, RC522) | should |

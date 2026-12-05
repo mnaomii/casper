@@ -43,10 +43,10 @@ Press the key **at the moment** the situation changes, e.g. when the walker cros
 - It is a point event: it writes the label `badge` and changes no zone or count.
 - The dataset builder ignores it, so it is safe to press in any session.
 
-## Overnight empty room (unattended)
-Leave an empty room recording overnight for extra empty data. No keyboard is needed:
+## Long empty room (unattended, up to 2 h)
+Leave an empty room recording for up to 2 hours for extra empty data. No keyboard is needed:
 ```powershell
-.venv\Scripts\python.exe tools\eval\label_session.py --scenario ml-night-empty --unattended --label 0 --hours 8
+.venv\Scripts\python.exe tools\eval\label_session.py --scenario ml-night-empty --unattended --label 0 --hours 2
 ```
 - Run it last, after the evening sessions, with the layout unchanged.
 - **Nobody enters the room** while it runs.
@@ -54,7 +54,7 @@ Leave an empty room recording overnight for extra empty data. No keyboard is nee
 - A new raw file and labels file start every hour (`--segment-min 60`), so a crash loses at most one hour.
 - Each hourly file is its own session for leave-one-session-out evaluation.
 - It stops by itself after `--hours`. Ctrl+C also stops it.
-- In the morning: check that there are about 8 `ml-night-empty-*.jsonl` files, each with a `.labels.jsonl`. Copy them to the team drive with the other recordings and add them with `--session` (or use one as `--empty`). Never commit them.
+- When it finishes: check that there are 2 `ml-night-empty-*.jsonl` files, each with a `.labels.jsonl`. Copy them to the team drive with the other recordings and add them with `--session` (or use one as `--empty`). Never commit them.
 
 ## 3. Sessions
 
