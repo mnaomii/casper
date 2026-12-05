@@ -19,7 +19,7 @@ def test_top_level_keys():
 def test_links_and_door():
     cfg = _load()
     assert cfg["links"] == ["0-1", "2-3", "0-3", "0-2", "1-3"]     # 2 boards + 2 ext transmitters: no 1-2
-    assert cfg["door"]["link"] == ["0-2", "2-3"]                   # diamond (A1.15): the phone's two links
+    assert cfg["door"]["link"] == ["0-1", "1-3"]                   # diamond (A1.15): the laptop's two links
     assert cfg["door"]["side"] == "top"
     for z, c in cfg["zones"].items():
         assert set(c["links"]) <= set(cfg["links"]), z

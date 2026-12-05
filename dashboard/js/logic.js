@@ -138,11 +138,13 @@ export function alertZones(events) {
 }
 // Display only, rules never use it: z-weighted mean of the link midpoints (metres) and the weighted spread
 // around it for the uncertainty ring. null when no link is above the noise floor.
-export function motionCentre(links, nodes, zFloor = 2) {
+// zCap: a link's weight stops growing at z 20 (as the zone classifier clips it), so a very stable link whose z
+// shoots to 100+ on any movement (the laptop links) cannot drag the dot to its own midpoint.
+export function motionCentre(links, nodes, zFloor = 2, zCap = 20) {
   const pts = [];
   for (const [id, v] of Object.entries(links || {})) {
     const [a, b] = id.split("-").map((n) => nodes[n]?.pos);
-    const w = (v?.z ?? 0) - zFloor;
+    const w = Math.min(v?.z ?? 0, zCap) - zFloor;
     if (w > 0 && a && b) pts.push({w, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2});
   }
   const sum = pts.reduce((s, p) => s + p.w, 0);
