@@ -25,7 +25,7 @@ class IngestGlue:
         if self.pipeline is None:
             log.warning("ingest: feed_line ignored, no pipeline")
             return False
-        return self.pipeline.feed_line(line, recv_ts, origin)
+        return self.pipeline.feed_line(line, recv_ts, origin) is not None  # A returns Record | None
 
     async def set_mode(self, mode: str, file: str | None = None) -> None:
         if self.pipeline is None:
