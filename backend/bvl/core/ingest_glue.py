@@ -65,10 +65,11 @@ class IngestGlue:
             serial.stop()
 
     def broadcast_command(self, line: str) -> bool:
-        if self.pipeline is None:
-            log.warning("ingest: broadcast_command ignored, no pipeline")
+        """Send a command line to every open node port; True if at least one took it."""
+        if self.serial is None:  # only live mode holds the ports (B1.7c)
+            log.warning("ingest: broadcast_command ignored, serial not running")
             return False
-        return self.pipeline.broadcast_command(line)
+        return self.serial.broadcast_command(line) > 0
 
     def record(self, action: str, scenario: str | None = None) -> str | None:
         if self.pipeline is None:
