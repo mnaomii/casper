@@ -4,11 +4,13 @@ Usage (repo root):
     python tools/eval/label_session.py --scenario NAME [--dir recordings] [--no-record] [--port COM5 ...]
 
 Keys: 1 door, 2 desk, 3 workbench, 4 rack, 0 empty, i in, o out, t tailgate, f foil on, r foil removed,
-5 count0, 6 count1, 7 count2plus, s still on, d still off, q quit.
+5 count0, 6 count1, 7 count2plus, s still on, d still off, b badge tap, q quit.
 Output: ``<dir>/<NAME>-<HHMMSS>.labels.jsonl``, one ``{"t": <time.time()>, "label": ...}`` per line.
 Zone labels hold from that moment until the next zone label; ``in``/``out`` are point events; so are ``tailgate`` (the next two crossings are two people on one badge), ``foil_on`` and ``foil_off`` (board wrapped / unwrapped in foil).
 Count labels (ML2, #368) hold like zone labels: ``count0`` / ``count1`` / ``count2plus`` people inside until the
 next count key (``0`` empty also means ``count0``). ``still_on`` / ``still_off`` mark someone keeping still.
+``badge`` (key b) is a point event: the operator presses it when an authorised walker would swipe (0-5 s before crossing).
+Unattended (overnight): ``--unattended --label 0 --hours N`` needs no keyboard, writes the label (``0`` = empty, count 0) at the start of every segment, rotates raw + label files every ``--segment-min`` minutes and exits after N hours.
 Unless ``--no-record`` the raw serial lines go to ``<NAME>-<HHMMSS>.jsonl`` (same stem, same clock).
 """
 
@@ -29,8 +31,10 @@ KEYMAP: dict[str, str] = {
     "1": "door", "2": "desk", "3": "workbench", "4": "rack", "0": "empty", "i": "in", "o": "out",
     "t": "tailgate", "f": "foil_on", "r": "foil_off",
     "5": "count0", "6": "count1", "7": "count2plus", "s": "still_on", "d": "still_off",
+    "b": "badge",
 }
 QUIT_KEY = "q"
+UNATTENDED_KEYS = ("0", "1", "2", "3", "4", "5", "6", "7")  # zone and count keys only, no point events
 _SCENARIO_RE = re.compile(r"^[a-z0-9_-]+$")
 
 
@@ -69,6 +73,38 @@ def run(key_source: Iterable[str], clock: Callable[[], float], labels_path: str 
             summary = "  ".join(f"{name}={counts[name]}" for name in KEYMAP.values() if name in counts)
             print(f"[{label:>9}]  {summary}", file=out, flush=True)
     return counts
+
+
+def run_unattended(label_key: str, hours: float, make_recording: Callable[[], object] | None,
+                   labels_dir: str | Path, scenario: str, segment_s: float = 3600.0,
+                   clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
+                   out=None) -> list[Path]:
+    """No keyboard: write ``label_key``'s label at the start of each segment, restart the writer every
+    ``segment_s`` seconds (a crash loses at most one segment), stop after ``hours``. Returns label files."""
+    out = out if out is not None else sys.stdout
+    label = KEYMAP.get(label_key) if label_key in UNATTENDED_KEYS else None
+    if label is None:
+        raise ValueError(f"unknown label key {label_key!r}")
+    end = clock() + hours * 3600.0
+    files: list[Path] = []
+    while clock() < end:
+        recording = make_recording() if make_recording is not None else None
+        try:
+            if recording is not None:
+                recording.start()
+                path = labels_path_from_raw(recording.path)
+            else:
+                path = labels_path_for(labels_dir, scenario, clock)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"t": clock(), "label": label}) + "\n")
+            files.append(path)
+            print(f"segment -> {path}", file=out, flush=True)
+            sleep(max(0.0, min(segment_s, end - clock())))
+        finally:
+            if recording is not None:
+                recording.stop()
+    return files
 
 
 def console_keys() -> Iterator[str]:
@@ -135,10 +171,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-record", action="store_true", help="labels only, no raw serial recording")
     ap.add_argument("--port", action="append", help="only these serial ports (repeatable)")
     ap.add_argument("--baud", type=int, default=921600)
+    ap.add_argument("--unattended", action="store_true", help="no keyboard: fixed label, hourly file rotation")
+    ap.add_argument("--label", default="0", help="unattended: zone/count key to write (default 0 = empty)")
+    ap.add_argument("--hours", type=float, default=8.0, help="unattended: run time in hours")
+    ap.add_argument("--segment-min", type=float, default=60.0, help="unattended: minutes per file")
     args = ap.parse_args(argv)
     if not _SCENARIO_RE.match(args.scenario):
         print("error: scenario must match [a-z0-9_-]+", file=sys.stderr)
         return 2
+
+    if args.unattended:
+        if args.label not in UNATTENDED_KEYS:
+            print("error: --label must be one of " + " ".join(UNATTENDED_KEYS), file=sys.stderr)
+            return 2
+        factory = None if args.no_record else (lambda: _Recording(args.dir, args.scenario, args.port, args.baud))
+        try:
+            files = run_unattended(args.label, args.hours, factory, args.dir, args.scenario, args.segment_min * 60)
+        except KeyboardInterrupt:
+            files = []
+        print(f"done: {len(files)} segments")
+        return 0
 
     recording = None
     if args.no_record:
