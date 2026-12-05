@@ -1,4 +1,5 @@
 import {store, onEvent} from "./store.js";
+import {showAlert} from "./alertcard.js";
 import {hhmmss, isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "./logic.js";
 
 const MAX_ROWS = 300;
@@ -23,6 +24,7 @@ export function initLogsVsBody() {
   filters.replaceChildren(bAll, bSus, sel);
   const hosts = new Set();
   let onlySus = false;
+  let picked = null;
 
   const render = () => {
     const evs = store.events;
@@ -39,7 +41,17 @@ export function initLogsVsBody() {
       tr.dataset.host = ev.host || "";
       tr.append(el("td", "lvb-time", hhmmss(ev.ts)), el("td", "lvb-log", logSays(ev)),
         el("td", "lvb-room", roomSays(ev, evs)), el("td", "lvb-check", c.label ? `${c.mark} ${c.label}` : c.mark));
-      if (c.kind === "bad") { tr.dataset.alertId = c.alertId; tr.dataset.alertType = c.alertType; }
+      if (c.kind === "bad") { tr.dataset.alertId = c.alertId; tr.dataset.alertType = c.alertType;
+        tr.tabIndex = 0;
+        if (ev.id === picked) {
+          const a = el("a", "", "Report");
+          a.id = "lvb-open-report";
+          a.href = `/api/report/${encodeURIComponent(c.alertId)}`;
+          a.target = "_blank";
+          a.rel = "noopener";
+          tr.querySelector(".lvb-check").append(" ", a);
+        }
+      }
       rows.push(tr);
     }
     body.replaceChildren(...rows);
@@ -52,6 +64,15 @@ export function initLogsVsBody() {
   bAll.onclick = () => { onlySus = false; render(); };
   bSus.onclick = () => { onlySus = true; render(); };
   sel.onchange = render;
+  const pick = (e) => {
+    const tr = e.target.closest("tr.check-bad");
+    if (!tr || e.target.closest("a")) return;
+    picked = tr.dataset.eventId;
+    showAlert(tr.dataset.alertId);
+    render();
+  };
+  body.onclick = pick;
+  body.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } };
 
   const show = (which) => {
     for (const n of ["timeline", "logsvsbody"]) {
