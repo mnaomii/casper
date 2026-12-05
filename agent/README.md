@@ -79,3 +79,7 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 | `modules` | `[usb_monitor]` | optional modules `agent/modules/<name>.py` |
 | `module_cfg` | `{}` | per-module config |
 | `windows_security_log` | `false` | read the Windows Security log (needs elevation) |
+
+## Modules (C1.11)
+
+Optional modules live in `agent/modules/<name>.py` and are enabled by listing `<name>` in `agent.yaml` `modules:` (config per module in `module_cfg: {<name>: {...}}`). Each file must define `MODULE = <ClassName>`; the agent creates `MODULE(host, cfg, emit)`, calls `tick()` every 1.0 s (must return within 100 ms; slower ticks are logged, exceptions are logged and never stop the agent) and registers the commands returned by `commands()` (a name that clashes with a built-in command is ignored with a WARNING). Optional base class: `from modules.base import AgentModule`. A module that fails to import or to start is skipped with an ERROR log line; the agent keeps running.

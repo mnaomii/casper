@@ -27,6 +27,7 @@ if str(_HERE) not in sys.path:  # agent modules are flat top-level modules (`imp
     sys.path.insert(0, str(_HERE))
 
 import actions  # noqa: E402
+import module_loader  # noqa: E402
 import websockets  # noqa: E402
 import yaml  # noqa: E402
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI  # noqa: E402
@@ -328,6 +329,8 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
         return ok, detail
 
     agent.register_command("lock", cmd_lock)
+    module_loader.register_modules(
+        agent, module_loader.load_modules(cfg["modules"], cfg["host"], cfg.get("module_cfg", {}), agent.emit))
     return agent
 
 
