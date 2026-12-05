@@ -87,6 +87,40 @@ Start and end every session with 10 s of empty room (`0`).
 
    If a class is missing, re-record that block tonight.
 
+## 5. Training (Saturday night)
+Run in this order (each step writes its own section of `docs/eval-results.md`; `tools/eval/evaluate.py` rewrites the whole file, so run it before these if at all):
+```powershell
+.venv\Scripts\python.exe tools\ml\simulate.py --out recordings\sim
+.venv\Scripts\python.exe tools\ml\build_dataset.py --sim-dir recordings\sim --out data\ml\sim.npz
+.venv\Scripts\python.exe tools\ml\baseline.py --empty recordings\ml-empty-a-<HHMMSS>.jsonl `
+    --session <raw> <labels> --session ... (the same sessions as dataset.npz)
+.venv\Scripts\python.exe tools\ml\train.py --real data\ml\dataset.npz --sim data\ml\sim.npz `
+    --baseline data\ml\baseline.json
+```
+`train.py` writes `data\ml\sensing_model.joblib` and prints, per decision, whether the model beat the rules (`adopted`). Restart the backend: with `room.yaml` `sensing.ml.mode: auto` only adopted decisions change what the engine does, the rest is shown on the dashboard as advisory.
+
+## Sunday morning refit
+CSI shifts overnight and between rooms. At the stage spot, before 10:00, about 10 minutes of people time:
+1. Boards, laptop and phone at their final stage positions. Don't move them afterwards.
+2. Empty-room calibration in the `sensing.html` wizard (this also refits the live ML baseline).
+3. Record, each as its own run (`tools\eval\label_session.py --scenario <name>`), keys as in §2:
+
+   | Session | Who | What | Time |
+   |---|---|---|---|
+   | `ml-sun-empty` | nobody | empty room, `0` at the start | 2 min |
+   | `ml-sun-zones` | walker A | each zone: walk 30 s, then still 30 s (`s` / `d`), leave, 10 s empty | about 5 min |
+   | `ml-sun-two` | A and B | together in one zone, then in two zones; `7` / `6` / `0` | 1 min |
+
+4. Refit (under 5 minutes; the old model is backed up as `data\ml\sensing_model.<timestamp>.joblib`):
+   ```powershell
+   .venv\Scripts\python.exe tools\ml\refit.py --empty recordings\ml-sun-empty-<HHMMSS>.jsonl `
+       --session recordings\ml-sun-zones-<HHMMSS>.jsonl recordings\ml-sun-zones-<HHMMSS>.labels.jsonl `
+       --session recordings\ml-sun-two-<HHMMSS>.jsonl recordings\ml-sun-two-<HHMMSS>.labels.jsonl
+   ```
+   It keeps Saturday's adoption flags. Add `--re-evaluate` to run the adoption rule again on the new sessions (each one left out in turn; it needs both sessions to contain the class). It mixes in 20 % of Saturday's rows (`data\ml\dataset.npz`) so a class missing this morning is not forgotten.
+5. Restart the backend. Post the printed table and the run time on #373.
+6. If the refit looks worse (accuracy "after" well below "before"), copy the backup back over `data\ml\sensing_model.joblib` and restart.
+
 ## Why it is done this way
 - **Separate sessions:** windows from the same session look almost identical. Mixing them between training and testing inflated accuracy from about 57 % to about 100 % in the literature, so the evaluation leaves whole sessions out.
 - **Keeping still:** a person who doesn't move barely changes the CSI. Without still examples, the models learn "empty" for them.
