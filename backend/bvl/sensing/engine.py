@@ -42,6 +42,7 @@ SENSING_DEFAULTS = {
     "window_s": 1.0, "z_on": 5.0, "z_off": 3.0, "z_on_s": 0.3, "z_off_s": 1.5,
     "eps": 0.001, "hampel": False, "node_online_s": 2.0,
     "zone_gate_sum": 8.0, "zone_min_similarity": 0.7, "zone_hold_s": 0.5,
+    "max_window_s": 5.0, "min_floor": 4,
 }
 TICKS_PER_S = 10.0          # B calls tick() every 100 ms
 
@@ -62,7 +63,9 @@ class SensingEngine:
         self.cfg: dict = {**SENSING_DEFAULTS, **(room_cfg.get("sensing") or {})}
 
         self.tracker = CsiLinkTracker(self.links, window_s=float(self.cfg["window_s"]),
-                                      hampel=bool(self.cfg["hampel"]))
+                                      hampel=bool(self.cfg["hampel"]),
+                                      max_window_s=float(self.cfg["max_window_s"]),
+                                      min_floor=int(self.cfg["min_floor"]))
         self.hyst = HysteresisBank(self.links, **self.cfg)
         self.store = CalibrationStore(calibration_path, links=self.links)
         self.classifier = ZoneClassifier(self.links, gate_sum=float(self.cfg["zone_gate_sum"]),

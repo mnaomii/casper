@@ -38,7 +38,24 @@ def test_file_name_pattern(tmp_path):
 
 
 def test_keymap():
-    assert KEYMAP == {"1": "door", "2": "desk", "3": "workbench", "4": "rack", "0": "empty", "i": "in", "o": "out"}
+    assert KEYMAP == {"1": "door", "2": "desk", "3": "workbench", "4": "rack", "0": "empty", "i": "in", "o": "out",
+                      "t": "tailgate", "f": "foil_on", "r": "foil_off"}
+
+
+def test_point_event_keys_write_labels(tmp_path):
+    path = tmp_path / "s-120000.labels.jsonl"
+    counts = run(iter(["t", "f", "r", "T", "q"]), fake_clock(), path, out=io.StringIO())
+    lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    assert [x["label"] for x in lines] == ["tailgate", "foil_on", "foil_off", "tailgate"]
+    assert [x["t"] for x in lines] == [1000.0, 1001.5, 1003.0, 1004.5]
+    assert counts == {"tailgate": 2, "foil_on": 1, "foil_off": 1}
+
+
+def test_point_event_help_lists_keys():
+    script = pathlib.Path(__file__).resolve().parents[1] / "eval" / "label_session.py"
+    doc = script.read_text(encoding="utf-8")
+    for key in ("t tailgate", "f foil on", "r foil removed"):
+        assert key in doc
 
 
 def test_help_exits_zero():
