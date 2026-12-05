@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from bvl.core.config import load_yaml
 from bvl.core.engine import ENGINE_ERROR
 from bvl.core.events import make_event
+from bvl.core.recorder import verify_file
 from bvl.core.preflight import run_preflight
 from bvl.core.sim import SCENARIOS, run_scenario, scenario_duration
 from bvl.core.report import build_report, render_html, render_md
@@ -241,6 +242,17 @@ def build_router(rt) -> APIRouter:
         except ValueError as e:
             raise HTTPException(422, str(e))
         return {"ok": True, "file": file}
+
+    @router.get("/api/audit/verify")  # no token: read-only integrity status
+    def audit_verify():
+        rec = rt.recorder
+        if rec is None:
+            return JSONResponse({"detail": "recorder not available"}, status_code=503)
+        rec.flush()
+        path = rec.path_for(rec.clock())
+        if not path.exists():
+            return {"ok": True, "checked": 0, "first_bad_line": None, "file": path.name}
+        return {**verify_file(path), "file": path.name}
 
     @router.get("/api/config/room")
     def config_room():

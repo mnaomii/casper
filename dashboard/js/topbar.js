@@ -66,3 +66,14 @@ function updateReportLink() {
   if (a) l.setAttribute("href", `/api/report/${encodeURIComponent(a.id)}`);
 }
 onEvent(updateReportLink);
+
+// Audit-log integrity (B1.8b): polled every 30 s.
+async function pollAudit() {
+  const a = $("#audit-status");
+  let ok = false;
+  try { ok = (await (await fetch("/api/audit/verify")).json()).ok === true; } catch { /* shown as tampered/unknown */ }
+  a.textContent = ok ? "Audit log integrity ✓" : "Audit log TAMPERED ✗";
+  a.style.color = ok ? "#81c784" : "#e57373";
+}
+pollAudit();
+setInterval(pollAudit, 30000);

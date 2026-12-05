@@ -69,7 +69,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     bus.add_listener(state.apply_event)
     rt = Runtime(root=root or repo_root(), token=env["BVL_TOKEN"], salt=env["BVL_SALT"] or "", room_cfg=room_cfg,
                  hosts_cfg=hosts_cfg, rules_cfg=rules_cfg, bus=bus, state=state)
-    rt.recorder = Recorder(rt.root / "data")
+    rt.recorder = Recorder(rt.root / "data", clock=rt.clock, chain=True)
     bus.attach_recorder(rt.recorder)
     rt.hub = AgentHub(rt)
     try:
