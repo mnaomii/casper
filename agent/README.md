@@ -61,7 +61,8 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 
 | Type | Card | When |
 |---|---|---|
-| (none yet) | | events are added by later cards |
+| `auth.lock` | C1.3 | lock screen appeared (`LogonUI.exe` running for >= 1 s); `data.by` = `bvl` if our `lock` command caused it (within 4 s), else `user` |
+| `auth.unlock` | C1.3 | lock screen gone for >= 1 s; `data.user` = `agent.yaml` `user` |
 
 ## Config keys (`agent/agent.yaml`)
 
