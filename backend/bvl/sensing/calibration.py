@@ -125,8 +125,12 @@ class CalibrationError(Exception):
 class EmptyCalibrator:
     """Collects link scores during an empty-room window and turns them into baselines."""
 
-    def __init__(self, links: list[str], seconds: float, *, ticks_per_s: float = 10.0, min_ratio: float = 0.5):
+    def __init__(self, links: list[str], seconds: float, *, ticks_per_s: float = 10.0, min_ratio: float = 0.5,
+                 optional_links: list[str] | None = None):
         self.links = list(links)
+        # links that may stay silent (ext transmitters): they are marked inactive instead of failing finish()
+        self.optional_links = [link for link in (optional_links or []) if link in self.links]
+        self.inactive_links: list[str] = []
         self.seconds = float(seconds)
         self.ticks_per_s = float(ticks_per_s)
         self.min_ratio = float(min_ratio)
@@ -154,11 +158,15 @@ class EmptyCalibrator:
 
     def finish(self) -> dict[str, LinkBaseline]:
         need = self.min_ratio * self.seconds * self.ticks_per_s
-        missing = [link for link in self.links if len(self._scores[link]) < need]
+        short = [link for link in self.links if len(self._scores[link]) < need]
+        missing = [link for link in short if link not in self.optional_links]
         if missing:
             raise CalibrationError(missing)
+        self.inactive_links = short
         out: dict[str, LinkBaseline] = {}
         for link in self.links:
+            if link in short:
+                continue
             b, s = robust_baseline(self._scores[link])
             rate = float(statistics.median(self._rates[link])) if self._rates[link] else None
             rssi = float(statistics.median(self._rssi[link])) if self._rssi[link] else None
@@ -177,14 +185,17 @@ class CalibrationStore:
         self.empty_at: float | None = None
         self.seconds: float | None = None
         self.baselines: dict[str, LinkBaseline] = {}
+        self.inactive_links: list[str] = []      # optional links that had no usable scores at calibration
         self.zone_templates: dict[str, list[float]] = {}
         self.zone_meta: dict[str, dict] = {}
 
     def is_calibrated(self) -> bool:
-        return bool(self.links) and all(link in self.baselines for link in self.links)
+        return bool(self.links) and all(link in self.baselines for link in self.links if link not in self.inactive_links)
 
-    def set_empty(self, baselines: dict[str, LinkBaseline], now: float, seconds: float) -> None:
+    def set_empty(self, baselines: dict[str, LinkBaseline], now: float, seconds: float,
+                  inactive_links: list[str] | None = None) -> None:
         self.baselines = dict(baselines)     # zone templates are kept
+        self.inactive_links = list(inactive_links or [])
         self.empty_at = float(now)
         self.seconds = seconds
 
@@ -203,6 +214,7 @@ class CalibrationStore:
             "version": self.VERSION,
             "empty_at": self.empty_at,
             "seconds": self.seconds,
+            "inactive_links": list(self.inactive_links),
             "links": {link: asdict(bl) for link, bl in self.baselines.items()},
             "zones": {zone: {"template": list(vec), **self.zone_meta.get(zone, {})}
                       for zone, vec in self.zone_templates.items()},
@@ -227,9 +239,11 @@ class CalibrationStore:
                 meta[str(zone)] = {"at": v.get("at"), "seconds": v.get("seconds")}
             empty_at = data.get("empty_at")
             empty_at = None if empty_at is None else float(empty_at)
+            inactive = [str(x) for x in (data.get("inactive_links") or [])]
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return False
         self.baselines = baselines
+        self.inactive_links = inactive
         self.zone_templates = templates
         self.zone_meta = meta
         self.empty_at = empty_at

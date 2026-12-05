@@ -210,14 +210,22 @@ class SensingEngine:
             if fut is not None and not fut.done():
                 fut.set_exception(exc)
             return
-        self.store.set_empty(baselines, now, seconds)
+        self.store.set_empty(baselines, now, seconds, cal.inactive_links)
+        if cal.inactive_links:
+            log.warning("empty-room calibration: links %s had too few scores and are inactive (no baseline)",
+                        ", ".join(cal.inactive_links))
         try:
             self.store.save()
         except OSError:
             log.exception("could not save calibration to %s", self.store.path)
         result = {"kind": "empty", "seconds": seconds}
-        self.emit({"type": "sensing.calibrated", "layer": "physical", "severity": "info", "source": "sensing",
-                   "title": "Empty-room calibration done", "zone": None, "data": dict(result)})
+        if cal.inactive_links:
+            result["inactive_links"] = list(cal.inactive_links)
+        warn = bool(cal.inactive_links)
+        self.emit({"type": "sensing.calibrated", "layer": "physical", "severity": "low" if warn else "info",
+                   "source": "sensing",
+                   "title": ("Empty-room calibration done, inactive links: " + ", ".join(cal.inactive_links))
+                   if warn else "Empty-room calibration done", "zone": None, "data": dict(result)})
         if fut is not None and not fut.done():
             fut.set_result(result)
 
@@ -257,7 +265,14 @@ class SensingEngine:
     def begin_calibrate_empty(self, seconds: int) -> None:
         if self._calibration_running():
             raise RuntimeError("calibration already running")
-        self._calibrator = EmptyCalibrator(self.links, seconds, ticks_per_s=TICKS_PER_S)
+        self._calibrator = EmptyCalibrator(self.links, seconds, ticks_per_s=TICKS_PER_S,
+                                           optional_links=self._optional_links())
+
+    def _optional_links(self) -> list[str]:
+        """Links touching an ext transmitter may stay silent; ESP32-to-ESP32 links (door 0-3) are required."""
+        def ext(link: str) -> bool:
+            return any(self.node_kind.get(int(n)) == "ext" for n in link.split("-"))
+        return [link for link in self.links if ext(link) and link != self.door.door_link]
 
     async def calibrate_empty(self, seconds: int) -> dict:
         self.begin_calibrate_empty(seconds)
@@ -340,6 +355,7 @@ class SensingEngine:
             }
         calibration = {
             "empty_at": self.store.empty_at,
+            "inactive_links": list(self.store.inactive_links),
             "zones": [z for z in self.zone_ids if z in self.store.zone_templates],
             "baseline": {link: {"rate_hz": bl.rate_hz, "rssi": bl.rssi} for link, bl in self.store.baselines.items()},
             "templates": {z: list(v) for z, v in self.store.zone_templates.items()},

@@ -429,7 +429,7 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 | `zone.enter` | `{confidence}` | Motion appears in a zone |
 | `zone.exit` | `{duration_s}` | Zone no longer occupied or presumed |
 | `door.cross` | `{direction: "in"\|"out", confidence, occupancy_after, long_crossing?}` | Door tripwire. **No ordering guarantee:** the `zone.enter` of a person walking in can arrive **before** their `door.cross in`. Rules must not depend on the order of these two |
-| `sensing.calibrated` | `{kind: "empty"\|"zone", zone?, seconds}` | |
+| `sensing.calibrated` | `{kind: "empty"\|"zone", zone?, seconds, inactive_links?}` | severity `info`, or `low` when `inactive_links` (ext links with too few scores, no baseline) is set |
 | `sensing.link_stats` | **not an event**, sent on the state channel (§14) | |
 | `badge.swipe` | `{uid_hash, holder, authorized, known}` | Producer D (from `BADGE` line). `holder` is the name from `badges.yaml` or `"unknown"` |
 | `mmw.presence` | `{state, still_cm}` | stretch |
@@ -631,7 +631,7 @@ Sent at 5 Hz on `/ws/ui` and returned by `GET /api/state`:
     "0": {"online": true, "last_seen": 1765011234.4, "chip": "esp32", "fw": "0.3.1", "rx_rate": 98.0, "port": "COM5", "channel": 11, "kind": "esp32"}
   },
   "agents": {"DESK-01": {"connected": true, "locked": false, "isolated": false, "suspended_pids": []}},
-  "calibration": {"empty_at": 1765010900.0, "zones": ["desk","door","workbench","rack"]},
+  "calibration": {"empty_at": 1765010900.0, "zones": ["desk","door","workbench","rack"], "inactive_links": []},
   "radio": {"aps": [{"ssid": "BVL-Corp", "bssid_hash": "a1b2c3d4", "known": true, "channel": 6}]},
   "last_badge": {"ts": 1765011190.1, "holder": "Ana", "authorized": true}
 }
