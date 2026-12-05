@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BODY-vs-LOGS</title>
+<!--BVL_TOKEN_SCRIPT-->
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header id="topbar">
+  <strong>BODY-vs-LOGS</strong>
+  <span id="mode-badge"></span>
+  <span id="nodes-status"></span>
+  <span id="agent-status"></span>
+  <span id="armed-toggle"></span>
+  <span id="sensing-status"></span>
+  <span id="conn-status">offline</span>
+  <span id="audit-status"></span>
+  <label><input type="checkbox" id="sound-toggle"> Sound</label>
+  <a id="link-sensing" href="sensing.html" target="_blank" rel="noopener">Sensing view</a>
+  <a id="link-preflight" href="preflight.html" target="_blank" rel="noopener">Preflight</a>
+  <a id="link-report" target="_blank" rel="noopener" hidden>Incident report</a>
+</header>
+<div id="csf-strip">
+  <span id="csf-GV" class="csf-tile">GV</span>
+  <span id="csf-ID" class="csf-tile">ID</span>
+  <span id="csf-PR" class="csf-tile">PR</span>
+  <span id="csf-DE" class="csf-tile">DE</span>
+  <span id="csf-RS" class="csf-tile">RS</span>
+  <span id="csf-RC" class="csf-tile">RC</span>
+</div>
+<main>
+  <section id="map-panel">
+    <svg id="floor-map" viewBox="0 0 800 600"></svg>
+    <div id="occupancy"></div>
+  </section>
+  <section id="right-col">
+    <div id="alert-card"><h2 id="alert-title">No active alert</h2></div>
+    <div id="tabs">
+      <button id="tab-timeline" type="button">Timeline</button>
+      <button id="tab-logsvsbody" type="button">Logs vs Body</button>
+    </div>
+    <div id="panel-timeline">
+      <div id="timeline-filters">
+        <button type="button" class="chip-filter" data-layer="physical">physical</button>
+        <button type="button" class="chip-filter" data-layer="digital">digital</button>
+        <button type="button" class="chip-filter" data-layer="radio">radio</button>
+        <button type="button" class="chip-filter" data-layer="response">response</button>
+      </div>
+      <ul id="timeline"></ul>
+    </div>
+    <div id="panel-logsvsbody" hidden>
+      <div id="lvb-filters"></div>
+      <table id="lvb-table"><tbody id="lvb-body"></tbody></table>
+    </div>
+  </section>
+</main>
+<footer id="controls">
+  <button id="btn-calibrate-empty" type="button">Calibrate empty (30 s)</button>
+  <button id="btn-arm" type="button">Arm</button>
+  <button id="btn-reset-count" type="button">Reset count</button>
+  <button id="btn-release-desk01" type="button">Release DESK-01</button>
+  <button id="btn-lock-desk01" type="button">Lock DESK-01</button>
+  <select id="select-mode" aria-label="Mode"><option>live</option><option>replay</option><option>sim</option></select>
+  <button id="btn-set-mode" type="button">Set mode</button>
+  <select id="select-channel" aria-label="Channel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option></select>
+  <button id="btn-set-channel" type="button">Set channel</button>
+  <input id="input-scenario" type="text" value="s1-normal" aria-label="Scenario">
+  <button id="btn-record" type="button">Record</button>
+</footer>
+<div id="toast" role="status"></div>
+<div id="dev-panel" hidden></div>
+</body>
+</html>

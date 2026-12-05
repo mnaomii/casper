@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Body-vs-Logs: sensing</title>
+<style>
+  :root { --bg: #11151c; --panel: #1b212b; --text: #e6e9ef; --muted: #8a94a6; --ok: #2fb36d; --bad: #e0464e; --warn: #f39c12; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); }
+  header h1 { font-size: 20px; margin: 0; }
+  #top-status { font-size: 16px; color: var(--muted); }
+  #top-status b { color: var(--text); }
+  #banner { display: none; padding: 10px 16px; font-size: 22px; font-weight: 700; text-align: center; letter-spacing: 2px; }
+  #banner.replay { display: block; background: var(--warn); color: #000; }
+  #banner.alarm { display: block; background: var(--bad); color: #fff; }
+  #nodes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px 16px 0; }
+  .node { padding: 8px 10px; border-radius: 6px; background: var(--bad); color: #fff; font-size: 14px; }
+  .node.online { background: var(--ok); }
+  .node b { font-size: 16px; }
+  #charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px 16px; }
+  .chart { background: var(--panel); border-radius: 6px; padding: 8px; }
+  .chart h2 { font-size: 16px; margin: 0 0 4px; }
+  .chart svg { width: 100%; height: auto; display: block; background: #0d1117; border-radius: 4px; }
+  .stats { font-size: 14px; color: var(--muted); margin-top: 4px; white-space: pre; }
+  .grid-line { stroke: #2a3240; stroke-width: 0.5; }
+  .z-on { stroke: var(--bad); stroke-dasharray: 4 3; stroke-width: 1; }
+  .z-off { stroke: var(--warn); stroke-dasharray: 4 3; stroke-width: 1; }
+  .trace { fill: none; stroke: #9aa4b5; stroke-width: 1.5; }
+  .trace.active { stroke: var(--bad); stroke-width: 2; }
+  .axis { fill: var(--muted); font-size: 9px; }
+  #wizard { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
+  #wizard h2 { font-size: 18px; margin: 0 0 8px; }
+  .wiz-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .wiz-zone { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  #wizard button { font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #3b6fd6; color: #fff; cursor: pointer; }
+  #wizard button:disabled { background: #3a4252; color: #8a94a6; cursor: default; }
+  .tick { color: var(--ok); font-weight: 700; margin-left: 6px; }
+  .tpl { width: 120px; height: 48px; background: #0d1117; border-radius: 4px; }
+  .tpl rect { fill: #3b6fd6; }
+  .tpl text { fill: var(--muted); font-size: 9px; }
+  #wizard-msg { margin-top: 10px; font-size: 18px; }
+  #wizard-msg.error { color: var(--bad); }
+  #wizard-progress { font-size: 28px; font-weight: 700; }
+  #empty-at { color: var(--muted); font-size: 14px; }
+  #conf-panel { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
+  #conf-panel h2 { font-size: 18px; margin: 0 0 8px; }
+  .conf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  #conf-panel button { font: inherit; padding: 6px 12px; border: 0; border-radius: 6px; background: #3a4252; color: #fff; cursor: pointer; }
+  #conf-panel button.on { background: #3b6fd6; outline: 2px solid #9ec1ff; }
+  #btn-confusion-reset { background: #6b2f33 !important; }
+  #conf-hint { color: var(--muted); font-size: 14px; }
+  #confusion { border-collapse: collapse; font-size: 16px; }
+  #confusion th, #confusion td { padding: 4px 10px; text-align: right; border: 1px solid #2a3240; min-width: 64px; }
+  #confusion th { color: var(--muted); font-weight: 600; }
+  #confusion td.diag { background: #1f3b2b; color: #b9f3cf; font-weight: 700; }
+  #confusion tr.current th { color: var(--text); }
+  #conf-overall { margin-top: 8px; font-size: 18px; }
+  #heat { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
+  #heat h2 { font-size: 18px; margin: 0 0 8px; display: flex; gap: 12px; align-items: center; }
+  #heat select { font: inherit; padding: 4px 8px; }
+  #heatmap { width: 100%; max-width: 780px; height: 300px; image-rendering: pixelated; background: #0d1117; display: block; }
+  #hm-legend { font-size: 14px; color: var(--muted); }
+  @media (max-width: 900px) { #charts { grid-template-columns: 1fr; } #nodes { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sensing</h1>
+  <div id="top-status">connecting...</div>
+</header>
+<div id="banner"></div>
+<section id="nodes">
+  <div class="node" id="node-0">N0</div>
+  <div class="node" id="node-1">N1</div>
+  <div class="node" id="node-2">N2</div>
+  <div class="node" id="node-3">N3</div>
+</section>
+<main id="charts">
+  <div class="chart"><h2>0-1</h2><svg id="chart-0-1" viewBox="0 0 300 120"></svg><div class="stats" id="stats-0-1">rate - Hz  rssi -</div></div>
+  <div class="chart"><h2>1-2</h2><svg id="chart-1-2" viewBox="0 0 300 120"></svg><div class="stats" id="stats-1-2">rate - Hz  rssi -</div></div>
+  <div class="chart"><h2>2-3</h2><svg id="chart-2-3" viewBox="0 0 300 120"></svg><div class="stats" id="stats-2-3">rate - Hz  rssi -</div></div>
+  <div class="chart"><h2>0-3</h2><svg id="chart-0-3" viewBox="0 0 300 120"></svg><div class="stats" id="stats-0-3">rate - Hz  rssi -</div></div>
+  <div class="chart"><h2>0-2</h2><svg id="chart-0-2" viewBox="0 0 300 120"></svg><div class="stats" id="stats-0-2">rate - Hz  rssi -</div></div>
+  <div class="chart"><h2>1-3</h2><svg id="chart-1-3" viewBox="0 0 300 120"></svg><div class="stats" id="stats-1-3">rate - Hz  rssi -</div></div>
+</main>
+<section id="wizard">
+  <h2>Calibration</h2>
+  <div class="wiz-row">
+    <div class="wiz-zone">
+      <button id="btn-empty" type="button">Empty room (30 s)</button>
+      <span id="empty-at">Empty calibration: none</span>
+    </div>
+    <div class="wiz-zone"><div><button id="btn-zone-door" type="button">Walk in Entrance (20 s)</button><span class="tick" id="tick-door"></span></div><svg class="tpl" id="tpl-door" viewBox="0 0 120 48"></svg></div>
+    <div class="wiz-zone"><div><button id="btn-zone-desk" type="button">Walk in Desk (20 s)</button><span class="tick" id="tick-desk"></span></div><svg class="tpl" id="tpl-desk" viewBox="0 0 120 48"></svg></div>
+    <div class="wiz-zone"><div><button id="btn-zone-workbench" type="button">Walk in Workbench (20 s)</button><span class="tick" id="tick-workbench"></span></div><svg class="tpl" id="tpl-workbench" viewBox="0 0 120 48"></svg></div>
+    <div class="wiz-zone"><div><button id="btn-zone-rack" type="button">Walk in Rack (20 s)</button><span class="tick" id="tick-rack"></span></div><svg class="tpl" id="tpl-rack" viewBox="0 0 120 48"></svg></div>
+  </div>
+  <div id="wizard-msg"></div>
+  <div id="wizard-progress"></div>
+</section>
+<section id="conf-panel">
+  <h2>Live confusion (evaluation)</h2>
+  <div class="conf-row">
+    <span>True zone:</span>
+    <button id="btn-true-door" type="button">1 Entrance</button>
+    <button id="btn-true-desk" type="button">2 Desk</button>
+    <button id="btn-true-workbench" type="button">3 Workbench</button>
+    <button id="btn-true-rack" type="button">4 Rack</button>
+    <button id="btn-true-empty" type="button">0 Empty</button>
+    <button id="btn-confusion-reset" type="button">Reset</button>
+    <span id="conf-hint">Pick where the person really is (keys 1-4, 0); counting runs only while a true zone is set.</span>
+  </div>
+  <table id="confusion"></table>
+  <div id="conf-overall">Overall accuracy: n/a</div>
+</section>
+<section id="heat">
+  <h2>Subcarrier heatmap
+    <select id="hm-link">
+      <option>0-1</option><option>1-2</option><option>2-3</option><option>0-3</option><option>0-2</option><option>1-3</option>
+    </select>
+    <span id="hm-legend">52 subcarriers (columns) x last 10 s (rows, newest at the bottom); blue 0.6, red 1.4</span>
+  </h2>
+  <canvas id="heatmap" width="52" height="100"></canvas>
+</section>
+<script src="sensing.js"></script>
+</body>
+</html>

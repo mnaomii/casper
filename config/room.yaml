@@ -1,0 +1,39 @@
+# Room geometry, zones and sensing parameters (owner: A). Contract §9, §15; card A0.5.
+room: {name: "Demo Lab", side_m: 3.0}
+nodes:
+  0: {name: NW, pos: [0.0, 0.0], door_node: true}
+  1: {name: NE, pos: [3.0, 0.0]}
+  2: {name: SE, pos: [3.0, 3.0]}
+  3: {name: SW, pos: [0.0, 3.0]}
+links: ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"]
+door:
+  link: "0-3"
+  side: "left"
+  outside_to_inside_s: 3.0     # IN = outside signature then inside activity within this
+  inside_to_quiet_s: 4.0       # OUT = door active then everything quiet within this
+  inside_memory_s: 4.0         # how long "inside activity" counts as recent
+  refractory_s: 2.0            # ignore new door edges after an OUT
+  tailgate_window_s: 8.0       # second IN window after an IN
+  long_crossing_s: 2.5         # door link active longer than this => long_crossing=true
+zones:
+  door:  {label: "Entrance",          polygon: [[0,0],[1.5,1.5],[0,3]]}
+  desk:  {label: "Desk (DESK-01)",    polygon: [[0,0],[3,0],[1.5,1.5]]}
+  workbench: {label: "Workbench",     polygon: [[3,0],[3,3],[1.5,1.5]]}
+  rack:  {label: "Server rack",       polygon: [[0,3],[3,3],[1.5,1.5]], restricted: true}
+sensing:
+  # channel scan result: NOT YET SCANNED (default 11). HUMAN: scan the demo spot (A0.5 step 1),
+  # write the per-channel network counts here, and re-check on Sunday morning.
+  channel: 11
+  probe_rate_hz: 50
+  window_s: 1.0
+  z_on: 5.0
+  z_off: 3.0
+  z_on_s: 0.3                  # z must exceed z_on this long to become active
+  z_off_s: 1.5                 # z must stay below z_off this long to become inactive
+  eps: 0.001                   # floor for the robust spread s in z = (score-b)/max(s,eps)
+  hampel: false                # optional Hampel filter (A3.1)
+  presume_hold_s: 120
+  zone_gate_sum: 8.0           # sum of clipped positive z below this = no motion
+  zone_min_similarity: 0.7     # cosine similarity needed to name a zone
+  zone_hold_s: 0.5             # a zone must win this long before zone.enter
+  node_online_s: 2.0           # node counts as online if a line arrived this recently

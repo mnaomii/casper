@@ -9,8 +9,8 @@ Everyone, and every AI agent working for someone, follows this. One task = one i
 | 3. Isolate | New **worktree + branch** for this task only | `git worktree add ../wt/A2.1 -b 12-A2.1-parser origin/main` |
 | 4. Commit | Small commits with the task ID | `git commit -m "feat(A2.1): parse CSI lines"` |
 | 5. Check | Rebase on `main`, run the local checks | `git rebase origin/main` + `tools/check.sh` |
-| 6. PR | PR body contains `Closes #12`; CI must be green | `gh pr create` + `gh pr checks --watch` |
-| 7. Merge | Squash merge, delete the branch, remove the worktree | `gh pr merge --squash --delete-branch` |
+| 6. PR | PR body contains `Closes #12`; turn on auto-merge right away | `gh pr create` + `gh pr merge --auto --squash` |
+| 7. Merge | GitHub squash-merges by itself when CI is green and deletes the branch; you remove the worktree | `gh pr checks --watch`, then `git worktree remove` |
 
 Board: https://github.com/users/mnaomii/projects/1 · Repo: https://github.com/mnaomii/polihack-v20
 
@@ -87,22 +87,24 @@ git push -u origin 12-A2.1-parser        # after a later rebase: git push --forc
 gh pr create --base main --title "A2.1: Serial line parser" --body "Closes #12
 
 What to look at: <one or two lines>"
-gh pr checks --watch                     # wait for CI
+gh pr merge --auto --squash              # GitHub merges by itself once CI is green
+gh pr checks --watch                     # optional: watch CI
 ```
+- **Always turn on auto-merge right after `gh pr create`.** Nobody has to wait for CI and click Merge: GitHub merges as soon as `test` and `lint` pass, even if your AI session has ended.
 - The PR body **must** contain `Closes #<issue>`: merging then closes the issue and the board moves the card to **Done** automatically.
 - CI red → fix it in the **same worktree**, push again. Don't open a new issue for a CI fix.
 - No mandatory approval: **CI green is the gate**. Exception: AI-written security logic (rules, desk agent, portal auth) gets a quick human read-through by its owner before merging.
 
 ## 7. Merge and clean up
 
-From the main checkout, after CI is green:
+Auto-merge (step 6) merges the PR and deletes the remote branch once CI is green. Then clean up from the main checkout:
 ```bash
 cd ../../polihack-v20
 git worktree remove ../wt/A2.1
-gh pr merge 12-A2.1-parser --squash --delete-branch
+git branch -D 12-A2.1-parser
 git pull
 ```
-Remove the worktree **before** merging with `--delete-branch`: git can't delete a branch that is still checked out in a worktree.
+If auto-merge was not turned on, merge by hand with `gh pr merge 12-A2.1-parser --squash` after CI is green.
 
 ---
 
