@@ -6,7 +6,7 @@ to the hotspot gateway. Nothing listens on the far end (port 9 is "discard"); on
 matter. Stdlib only.
 
 Usage (repo root, laptop joined to the hotspot):
-    py tools\\ext_tx.py --to <gateway IP> --hz 50
+    py tools\\ext_tx.py --to 172.20.10.1 --hz 50
     py tools\\ext_tx.py                       # --to defaults to the Wi-Fi default gateway (ipconfig)
 
 The target must be a private address (same rule as tools/attack/_safety.py): this only ever sends
