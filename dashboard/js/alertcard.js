@@ -1,6 +1,6 @@
 import {store, onEvent, onState} from "./store.js";
 import {api} from "./api.js";
-import {pickAlert, ackedIds, hhmmss, SEV_WORD, responseOutcome, roomAtAlert, logSays, openAlerts} from "./logic.js";
+import {pickAlert, ackedIds, hhmmss, SEV_WORD, responseOutcome, roomAtAlert, logSays, openAlerts, idleText} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -83,8 +83,9 @@ export function initAlertCard(say = () => {}) {
 
   let cur = null, lastShown;
   const render = () => {
-    const a = (cur = (pinned && store.byId.get(pinned)) || pickAlert(store.events, ackedIds(store.events)));
-    latest.hidden = !pinned || a?.id !== pinned;
+    const auto = pickAlert(store.events, ackedIds(store.events));
+    const a = (cur = (pinned && store.byId.get(pinned)) || auto);
+    latest.hidden = !pinned || a?.id !== pinned || a?.id === auto?.id; // only when it would change the card
     card.className = a ? `sev-${a.severity}` : "";
     if (a) card.dataset.alertId = a.id; else delete card.dataset.alertId;
     title.textContent = a ? a.title : "No active alert";
@@ -92,7 +93,7 @@ export function initAlertCard(say = () => {}) {
     sev.className = a ? `sev-${a.severity}` : "";
     head.hidden = !a;
     time.textContent = a ? hhmmss(a.ts) : "";
-    expl.textContent = a ? a.data?.explanation ?? "" : "";
+    expl.textContent = a ? a.data?.explanation ?? "" : idleText(store.events);
     const rs = a ? roomAtAlert(a, store.events, store.byId) : null;
     room.textContent = rs ? `Room at the time: ${rs}` : "";
     room.hidden = !rs;
@@ -118,6 +119,9 @@ export function initAlertCard(say = () => {}) {
     renderQueue(a);
     if ((a?.id ?? null) !== lastShown) {
       lastShown = a?.id ?? null;
+      card.style.animation = "none"; // restart the 3-beat pulse for each newly shown alert
+      void card.offsetWidth;
+      card.style.animation = "";
       shownFns.forEach((fn) => fn(a));
     }
   };

@@ -32,8 +32,10 @@ function build(svg, cfg) {
     labels.push(s("text", {id: `zone-label-${id}`, class: "zone-label", x: cx, y: cy}, z.label || id));
     if (id === "desk") {
       const g = s("g", {id: "laptop-desk01", transform: `translate(${cx},${cy - 30})`, "data-agent": "disconnected"});
-      g.append(s("text", {class: "laptop-icon", "text-anchor": "middle"}, "💻"),
-        s("text", {id: "laptop-lock-overlay", x: 22, y: 0, display: "none"}, "🔒"),
+      // drawn rather than an emoji: grey strokes, colour only for its locked/isolated state
+      g.append(s("rect", {class: "laptop-shape", x: -15, y: -24, width: 30, height: 19, rx: 2}),
+        s("path", {class: "laptop-shape", d: "M-20 -3 H20 L17 2 H-17 Z"}),
+        s("text", {id: "laptop-lock-overlay", class: "lock-label", x: 26, y: -8, display: "none"}, "LOCKED"),
         s("text", {id: "laptop-isolated-overlay", class: "iso-label", "text-anchor": "middle", y: 22, display: "none"}, "ISOLATED"));
       labels.push(g);
     }
@@ -76,7 +78,9 @@ function draw(cfg) {
     // an alert zone is told by its coloured outline; a light tint keeps the presence glow readable underneath
     p.style.fillOpacity = alerts[id] ? 0.12 + 0.2 * glow : p.dataset.fill === "presumed" ? 1 : 0.03 + 0.3 * glow;
   }
-  const hasNodes = Object.keys(st.nodes || {}).length > 0;
+  const hasNodes = Object.keys(st.nodes || {}).length > 0, hasLinks = Object.keys(st.links || {}).length > 0;
+  $("#legend-link").hidden = !hasLinks; // SIM has no links: don't explain marks that can't appear
+  $("#legend-est").hidden = !SHOW_ESTIMATE || !hasLinks;
   const blinded = st.sensing === "blinded", blind = blinded ? blindedNodes(store.events) : new Set();
   $("#map-sensing-warn").setAttribute("display", blinded ? "inline" : "none");
   for (const n of Object.keys(cfg.nodes)) {

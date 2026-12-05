@@ -242,3 +242,11 @@ test("proofLines: log and room sides of the evidence, door crossings counted", (
   const att = {id: "at", type: "auth.attempt", layer: "digital", ts: 1, data: {user: "ana", source_ip: "1.2.3.23", body_check: {zone: "desk", body: false, sensing: "ok"}}};
   assert.deepEqual(proofLines({related: ["at", "gone"]}, [att], new Map([["at", att]])), ["Login attempt ana from .23", "Desk: EMPTY"]);
 });
+
+import {idleText} from "../js/logic.js";
+test("idleText: watching, lower-severity open, or all clear", () => {
+  assert.equal(idleText([]), "Watching the logs and the room.");
+  assert.equal(idleText([{id: "m", type: "alert.linger", severity: "medium", ts: 0}]), "1 lower-severity alert open, listed below.");
+  assert.match(idleText([{id: "h", type: "alert.tailgate", severity: "high", ts: 0}, {type: "response.ack", ts: 0, related: ["h"]}]),
+    /^All clear · 1 alert acknowledged, last at \d\d:\d\d\.$/);
+});

@@ -60,6 +60,13 @@ export function initLogsVsBody() {
       }
       rows.push(tr);
     }
+    if (!rows.length) { // B2.22 empty state: say it is watching, not broken
+      const td = el("td", "", onlySus ? "Nothing suspicious so far." : sel.value ? `No log events from ${sel.value} yet.`
+        : "Watching. Log events appear here as they arrive.");
+      td.colSpan = 4;
+      rows.push(el("tr", "lvb-empty"));
+      rows[0].append(td);
+    }
     body.replaceChildren(...rows);
   };
   const seen = (ev) => {
