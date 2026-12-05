@@ -25,7 +25,9 @@ Two parts, both pure (time always comes from the caller):
               one swipe. Weaker hints: more occupied zones than holders (``zone_excess_evidence``), a
               long door crossing on a badged entry (``long_crossing_evidence``), noisy-OR'ed
     desk      a body at the desk zone and nobody badged in (``presumed_evidence`` when presumed)
-    anomaly   ML8 odd-behaviour ``p`` while nobody is badged in:
+    anomaly   ML8 odd-behaviour alarm while nobody is badged in: 1 while the model's own ``k`` of the
+              last ``n`` windows are odd (the rule its false-alarm rate was tuned and measured with,
+              ``AnomalyFeed``). Without an alarm flag (``anomaly_p`` only):
               ``clip((p - anomaly_p0) / (1 - anomaly_p0), 0, 1)``, smoothed over ``anomaly_tau_s``
     ========  ====================================================================================
 
@@ -37,7 +39,8 @@ Two parts, both pure (time always comes from the caller):
 
 ``IntruderEvidence`` is the per-tick input; ML5 (#371) presence / count and the ML8 anomaly ``p`` are
 optional fields, so they plug in without code changes (``ml_from_fragment`` reads ML5's
-``state_fragment()["ml"]``).
+``state_fragment()["ml"]``). An ML5 decision is used only if its model was adopted, i.e. beat the rule
+baseline on held-out sessions (``adopted: true``; older fragments without it: ``used: true``).
 """
 
 from __future__ import annotations
@@ -105,24 +108,33 @@ class IntruderEvidence:
     ml_count: int | None = None              # ML5: 0 / 1 / 2 (= 2+), optional
     ml_count_p: float | None = None
     anomaly_p: float | None = None           # ML8 calibrated p, optional
+    anomaly_alarm: bool | None = None        # ML8 k-of-n alarm (AnomalyFeed); when set, used instead of p
 
     @property
     def badged(self) -> int:
         return self.badged_inside + self.fresh_badges
 
 
+def _adopted(d) -> bool:
+    """An ML5 decision counts only if its model beat the rules (``adopted``); older fragments: ``used``."""
+    if not isinstance(d, dict):
+        return False
+    return d.get("adopted", d.get("used")) is True
+
+
 def ml_from_fragment(ml: dict | None) -> dict:
-    """ML5's ``state_fragment()["ml"]`` -> ``{ml_presence_p, ml_count, ml_count_p}`` (missing parts None)."""
+    """ML5's ``state_fragment()["ml"]`` -> ``{ml_presence_p, ml_count, ml_count_p}`` (missing parts None).
+    Decisions whose model was not adopted are left out (None)."""
     out = {"ml_presence_p": None, "ml_count": None, "ml_count_p": None}
     if not isinstance(ml, dict) or ml.get("mode") == "off":
         return out
     pres = ml.get("presence")
-    if isinstance(pres, dict) and isinstance(pres.get("p"), (int, float)):
+    if _adopted(pres) and isinstance(pres.get("p"), (int, float)):
         p = float(pres["p"])
         lab = str(pres.get("label", "")).lower()
         out["ml_presence_p"] = p if lab in ("occupied", "1", "true", "present") else 1.0 - p
     cnt = ml.get("count")
-    if isinstance(cnt, dict) and cnt.get("label") is not None:
+    if _adopted(cnt) and cnt.get("label") is not None:
         lab = str(cnt["label"]).strip().rstrip("+")
         if lab.isdigit():
             out["ml_count"] = min(int(lab), 2)
@@ -259,6 +271,10 @@ class IntruderScorer:
             long_e = float(c["long_crossing_evidence"]) if ev.long_crossings > 0 else 0.0
             soft = 1.0 - (1.0 - zone_e) * (1.0 - long_e)   # two weak hints together count more
             e["excess"] = max(hard, ml, soft)
+        if ev.anomaly_alarm is not None:     # k-of-n alarm: already persistent, no extra smoothing
+            self._anom = 1.0 if (ev.anomaly_alarm and nobody_badged) else 0.0
+            e["anomaly"] = self._anom
+            return e
         p0 = float(c["anomaly_p0"])
         a = 0.0
         if ev.anomaly_p is not None and nobody_badged:
@@ -337,11 +353,12 @@ class IntruderMonitor:
         self.tracker.on_event(ev)
 
     def tick(self, now: float, occupancy: int, zones: dict, *, ml: dict | None = None,
-             anomaly_p: float | None = None) -> tuple[dict, str | None]:
+             anomaly_p: float | None = None, anomaly_alarm: bool | None = None) -> tuple[dict, str | None]:
         """One tick. Returns ``(result, previous_level)``; ``previous_level`` is None when the level is unchanged."""
         body_zones = sum(1 for v in (zones or {}).values() if v.get("occupied") or v.get("presumed"))
         self.tracker.tick(now, occupancy, body_zones)
-        ev = evidence_from_state(occupancy, zones, self.tracker, anomaly_p=anomaly_p, **ml_from_fragment(ml))
+        ev = evidence_from_state(occupancy, zones, self.tracker, anomaly_p=anomaly_p, anomaly_alarm=anomaly_alarm,
+                                 **ml_from_fragment(ml))
         before = self.scorer.level
         res = self.scorer.update(now, ev)
         res["badged"] = ev.badged

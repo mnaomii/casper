@@ -27,17 +27,24 @@ SEVERITY = {"low": "info", "elevated": "low", "high": "low"}  # advisory: never 
 
 
 class AnomalyFeed:
-    """CSI records -> ML8 window features -> anomaly ``p`` (at most one score per ``stride_s``)."""
+    """CSI records -> ML8 window features -> anomaly ``p`` and the k-of-n ``alarm``.
 
-    def __init__(self, model, links: list[str], stride_s: float = 0.1):
+    Windows are scored every ``stride_s`` of record time, as in ``train_anomaly.py``, also when the caller
+    ticks slower (missed windows are caught up, at most ``max_catchup`` per call), so the model's ``k`` of
+    the last ``n`` windows means the same live as in the false-alarm rate it was tuned for."""
+
+    def __init__(self, model, links: list[str], stride_s: float = 0.1, max_catchup: int = 5):
         from bvl.sensing.ml.features import CsiWindowFeatures
 
         self.model = model
         self.fx = CsiWindowFeatures(links)
         self.stride_s = stride_s
+        self.max_catchup = max(1, int(max_catchup))
+        self._persist = model.persistence()
         self._chips: dict[int, str] = {}
         self._last_t: float | None = None
         self._p: float | None = None
+        self._alarm = False
         self._lock = threading.Lock()
 
     def add(self, rec, recv_ts: float) -> None:
@@ -52,14 +59,30 @@ class AnomalyFeed:
                 with self._lock:
                     self.fx.add(rec.src, rec.node, recv_ts, amps, rec.rssi)
 
+    def _advance(self, now: float) -> None:
+        if self._last_t is None:
+            times = [now]
+        else:
+            n = int((now - self._last_t) / self.stride_s + 1e-9)
+            if n <= 0:
+                return
+            times = [self._last_t + self.stride_s * (i + 1) for i in range(n)][-self.max_catchup:]
+        for t in times:
+            with self._lock:
+                x = self.fx.vector(t)
+            r = self.model.score(x)
+            self._p = float(r["p"])
+            self._alarm = self._persist.update(bool(r["odd"]))
+        self._last_t = times[-1]
+
     def p(self, now: float) -> float | None:
-        if self._last_t is not None and now - self._last_t < self.stride_s:
-            return self._p
-        self._last_t = now
-        with self._lock:
-            x = self.fx.vector(now)
-        self._p = float(self.model.score(x)["p"])
+        self._advance(now)
         return self._p
+
+    def alarm(self, now: float) -> bool | None:
+        """True while ``k`` of the last ``n`` windows are odd (the model's tuned rule); None before any window."""
+        self._advance(now)
+        return None if self._p is None else self._alarm
 
 
 class _TeeSensing:
@@ -97,23 +120,24 @@ class IntruderAdvisor:
         with self._lock:
             self.monitor.on_event(ev)
 
-    def _anomaly_p(self, now: float) -> float | None:
+    def _anomaly(self, now: float) -> tuple[float | None, bool | None]:
         if self.anomaly is None or self._anomaly_failed:
-            return None
+            return None, None
         try:
-            return self.anomaly.p(now)
+            return self.anomaly.p(now), self.anomaly.alarm(now)
         except Exception:
             self._anomaly_failed = True
             log.exception("ml_intruder: anomaly score failed; anomaly term off")
-            return None
+            return None, None
 
     def tick(self, now: float) -> dict:
         st = self.rt.state
         snap = st.snapshot()
         ml = (getattr(st, "_frag", None) or {}).get("ml")  # ML5 (#371) output, when it exists
+        p, alarm = self._anomaly(now)
         with self._lock:
             res, prev = self.monitor.tick(now, snap["occupancy"], snap["zones"], ml=ml,
-                                          anomaly_p=self._anomaly_p(now))
+                                          anomaly_p=p, anomaly_alarm=alarm)
         state = {"mode": self.cfg["mode"], "ts": now, **res}
         st.ml_intruder = state
         if prev is not None:
