@@ -24,6 +24,7 @@ CSF_TAGS = {  # contract 24.2
 class BadgeLedger:
     def __init__(self):
         self._holders: list[str] = []
+        self.generation = 0  # bumped by reset(); rules drop their per-entry state when it changes
 
     def add(self, holder: str) -> None:
         self._holders.append(holder)
@@ -40,6 +41,7 @@ class BadgeLedger:
 
     def reset(self) -> None:
         self._holders.clear()
+        self.generation += 1
 
 
 def load_badges(path=None) -> dict[str, dict]:
@@ -101,9 +103,36 @@ class BadgeVsBodyRule(Rule):
     name = "badge_vs_body"
     subscribes = ("badge.swipe", "door.cross", "zone.enter")
 
+    def __init__(self):
+        self._swipe: dict | None = None  # last authorized swipe: {ts, holder, id, used, first_cross_id}
+        self._zone_pending: dict | None = None  # zone-ghost candidate waiting for its door event: {id, ts}
+        self._zone_ghost_ts: float | None = None  # ts of the last ghost raised via zone
+        self._ledger_gen: int | None = None
+
+    def _ledger(self, st) -> BadgeLedger:
+        ledger = st.extras.setdefault("badge_ledger", BadgeLedger())  # R5
+        gen = getattr(ledger, "generation", 0)
+        if gen != self._ledger_gen:  # ledger was reset (sim scenario start): forget old entries
+            self._ledger_gen = gen
+            self._swipe = self._zone_pending = self._zone_ghost_ts = None
+        return ledger
+
+    @staticmethod
+    def _cfg(ctx) -> dict:
+        c = ctx.config("badge_vs_body")
+        return {"badge_window_s": c.get("badge_window_s", 10), "tailgate_window_s": c.get("tailgate_window_s", 8),
+                "order_grace_s": c.get("order_grace_s", 2.0), "cooldown_s": c.get("cooldown_s", 15)}
+
     def on_event(self, ev, st, ctx) -> None:
+        ledger = self._ledger(st)
+        cfg = self._cfg(ctx)
+        t = ev["ts"]
+        data = ev.get("data") or {}
         if ev["type"] == "badge.swipe":
-            data = ev["data"]
+            if data.get("authorized") is True:
+                self._swipe = {"ts": t, "holder": data.get("holder", "unknown"), "id": ev["id"],
+                               "used": False, "first_cross_id": None}
+                return
             if data.get("authorized") is not False:
                 return
             uid_hash = data.get("uid_hash")
@@ -120,8 +149,67 @@ class BadgeVsBodyRule(Rule):
                       response="alert only", csf=CSF_TAGS["alert.badge_denied"],
                       data={"uid_hash": uid_hash, "holder": holder, "known": known},
                       related=[ev["id"]])
+        elif ev["type"] == "door.cross":
+            direction = data.get("direction")
+            if direction == "out":
+                ledger.remove_one()
+            elif direction == "in":
+                self._door_in(ev, t, data, ledger, cfg, ctx)
+        elif ev["type"] == "zone.enter":
+            window = cfg["badge_window_s"]
+            if (self._zone_pending is None and st.occupancy == 0 and not ledger.inside()
+                    and not (self._swipe and t - self._swipe["ts"] <= window)
+                    and not ctx.recent("door.cross", window, data__direction="in")):
+                self._zone_pending = {"id": ev["id"], "ts": t}
+
+    def _door_in(self, ev, t, data, ledger, cfg, ctx) -> None:
+        self._zone_pending = None  # this crossing belongs to the pending zone event
+        window = cfg["badge_window_s"]
+        swipe = self._swipe if self._swipe and t - self._swipe["ts"] <= window else None
+        if swipe is None:
+            if self._zone_ghost_ts is not None and t - self._zone_ghost_ts <= window:
+                self._zone_ghost_ts = None  # same person as the zone ghost: already counted
+                return
+            ledger.add("unknown")
+            self._ghost(ctx, cfg, ev["id"], "door")
+        elif not swipe["used"]:
+            swipe["used"] = True
+            swipe["first_cross_id"] = ev["id"]
+            ledger.add(swipe["holder"])
+            if data.get("long_crossing"):
+                ledger.add("unknown")
+                self._tailgate(ctx, cfg, swipe, ev["id"])
         else:
-            pass
+            ledger.add("unknown")
+            if t - swipe["ts"] <= cfg["tailgate_window_s"]:  # 8-10 s after the swipe: known gap, no alert
+                self._tailgate(ctx, cfg, swipe, ev["id"])
+
+    def _tailgate(self, ctx, cfg, swipe, cross_id) -> None:
+        if not ctx.cooldown("tailgate", cfg["cooldown_s"]):
+            return
+        related = [swipe["id"]]
+        for rid in (swipe["first_cross_id"], cross_id):
+            if rid and rid not in related:
+                related.append(rid)
+        holder = swipe["holder"]
+        ctx.alert("alert.tailgate", severity="high", zone="door", title="Tailgating at the door",
+                  explanation=f"One badge ({holder}) opened the door but two people entered.",
+                  response="alert only", csf=CSF_TAGS["alert.tailgate"],
+                  data={"holder": holder, "people": 2}, related=related)
+
+    def _ghost(self, ctx, cfg, ev_id, via) -> None:
+        if not ctx.cooldown("ghost", cfg["cooldown_s"]):
+            return
+        ctx.alert("alert.ghost", severity="high", zone="door", title="Entry without badge",
+                  explanation="Someone entered without badging in.", response="alert only",
+                  csf=CSF_TAGS["alert.ghost"], data={"via": via}, related=[ev_id])
 
     def on_tick(self, now, st, ctx) -> None:
-        pass
+        ledger = self._ledger(st)
+        pending = self._zone_pending
+        if pending and now - pending["ts"] >= self._cfg(ctx)["order_grace_s"]:
+            # a body appeared inside without passing the door sensor
+            self._zone_pending = None
+            self._zone_ghost_ts = pending["ts"]
+            ledger.add("unknown")
+            self._ghost(ctx, self._cfg(ctx), pending["id"], "zone")
