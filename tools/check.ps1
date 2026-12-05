@@ -19,6 +19,10 @@ Write-Host "== pytest"
 & $py -m pytest
 Stop-OnFail "pytest"
 
+Write-Host "== pins"
+& $py tools\ci\check_pins.py
+Stop-OnFail "check_pins.py"
+
 Write-Host "== ruff"
 # find_spec writes nothing to stderr (PS 5.1 turns native stderr into errors under Stop)
 & $py -c "import importlib.util,sys; sys.exit(importlib.util.find_spec('ruff') is None)"

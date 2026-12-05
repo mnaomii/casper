@@ -10,6 +10,9 @@ if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo ".env is tracked
 echo "== pytest"
 "$PY" -m pytest
 
+echo "== pins"
+"$PY" tools/ci/check_pins.py
+
 echo "== ruff"
 if ! "$PY" -m ruff --version >/dev/null 2>&1; then
   echo "ruff missing: pip install ruff"
