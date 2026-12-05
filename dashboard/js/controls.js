@@ -1,0 +1,109 @@
+import {store, onEvent, onState} from "./store.js";
+import {api} from "./api.js";
+
+const $ = (s) => document.querySelector(s);
+export const confirmAction = (message) => window.confirm(message);
+
+// The API error body is JSON {"detail": ...}; show just the detail.
+function errText(e) {
+  try {
+    const d = JSON.parse(e.message).detail;
+    return typeof d === "string" ? d : JSON.stringify(d);
+  } catch { return e.message; }
+}
+
+export function initControls(say) {
+  // Runs fn with the button disabled; fn returns the toast text, or throws.
+  const run = (btn, fn) => async () => {
+    btn.disabled = true;
+    try { say(await fn()); } catch (e) { say(`Error: ${errText(e)}`); } finally { btn.disabled = false; }
+  };
+  const post = (path, body) => api(`/api/control/${path}`, {method: "POST", body});
+  const wire = (id, fn) => { const b = $(id); b.onclick = run(b, fn); return b; };
+  const sure = (msg) => confirmAction(msg);
+
+  // calibrate returns 200 at once; the work continues in the background.
+  wire("#btn-calibrate-empty", async () => {
+    await post("calibrate_empty", {seconds: 30});
+    return "Calibration started (30 s): keep the room empty";
+  });
+
+  const arm = $("#btn-arm");
+  const showArm = () => { arm.textContent = store.state && store.state.armed ? "Disarm" : "Arm"; };
+  onState(showArm);
+  showArm();
+  wire("#btn-arm", async () => {
+    const r = await post(store.state && store.state.armed ? "disarm" : "arm");
+    store.state = r;
+    showArm();
+    return `OK: ${r.armed ? "ARMED" : "DISARMED"}`;
+  });
+
+  wire("#btn-reset-count", async () => {
+    await post("reset_count");
+    return "OK: count reset";
+  });
+  const cmd = (r) => (r.cmd_id ? `OK: cmd_id ${r.cmd_id}` : "OK");
+  wire("#btn-release-desk01", async () => {
+    if (!sure("Release DESK-01 (unlock + remove isolation)?")) return "Cancelled";
+    return cmd(await post("release", {host: "DESK-01"}));
+  });
+  wire("#btn-lock-desk01", async () => {
+    return cmd(await post("lock", {host: "DESK-01"}));
+  });
+
+  wire("#btn-set-mode", async () => {
+    const mode = $("#select-mode").value;
+    const M = mode.toUpperCase();
+    if (!sure(`Switch to ${M} mode? The dashboard will show ${M} loudly.`)) return "Cancelled";
+    const body = {mode};
+    if (mode === "replay") {
+      const name = window.prompt("Recording file name under recordings/");
+      if (!name) return "Cancelled";
+      body.file = `recordings/${name}`;
+    }
+    await post("mode", body);
+    return `OK: mode ${M}`;
+  });
+
+  wire("#btn-set-channel", async () => {
+    const channel = Number($("#select-channel").value);
+    if (!sure(`Set Wi-Fi channel to ${channel} on all nodes?`)) return "Cancelled";
+    await post("channel", {channel});
+    return `OK: channel ${channel} sent`;
+  });
+
+  // Fallback recording: events seen since Start, saved client-side.
+  let recording = false, seen = [];
+  onEvent((ev) => { if (recording) seen.push(ev); });
+  const rec = $("#btn-record");
+  const setRec = (on) => { recording = on; rec.textContent = on ? "Stop & save" : "Record"; };
+  let local = false;
+  const stamp = () => new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+  const download = (events) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(events)], {type: "application/json"}));
+    a.download = `events-${stamp()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return a.download;
+  };
+  wire("#btn-record", async () => {
+    if (!recording) {
+      const scenario = $("#input-scenario").value.trim() || "s1-normal";
+      seen = [];
+      local = false;
+      try { await post("record", {action: "start", scenario}); }
+      catch (e) {
+        if (!/recorder not available/.test(e.message)) throw e; // 503: record in the browser instead
+        local = true;
+      }
+      setRec(true);
+      return local ? "Recording in the browser (backend recorder unavailable)" : "Recording started";
+    }
+    setRec(false);
+    if (local) return `Saved ${download(seen)} (${seen.length} events)`;
+    const r = await post("record", {action: "stop"});
+    return `OK: saved ${r.file}`;
+  });
+}

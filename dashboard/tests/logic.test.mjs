@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {severityRank, hhmmss, LAYER_ICON, modeClass, sensingClass, agentStatus} from "../js/logic.js";
+
+test("severityRank orders severities", () => {
+  const r = ["info", "low", "medium", "high", "critical"].map(severityRank);
+  assert.deepEqual(r, [0, 1, 2, 3, 4]);
+});
+test("hhmmss format", () => assert.match(hhmmss(0), /^\d\d:\d\d:\d\d$/));
+test("LAYER_ICON has the five layers", () => {
+  assert.deepEqual(Object.keys(LAYER_ICON).sort(), ["digital", "physical", "radio", "response", "system"]);
+});
+test("modeClass", () => {
+  assert.deepEqual(["live", "replay", "sim"].map(modeClass), ["mode-live", "mode-replay", "mode-sim"]);
+});
+test("sensingClass", () => {
+  assert.deepEqual(["uncalibrated", "blinded", "calibrating", "replay", "ok"].map(sensingClass), ["bad", "bad", "warn", "warn", "ok"]);
+});
+test("agentStatus", () => {
+  assert.equal(agentStatus({connected: false, isolated: true}), "disconnected");
+  assert.equal(agentStatus({connected: true, isolated: true, locked: true}), "isolated");
+  assert.equal(agentStatus({connected: true, locked: true}), "locked");
+  assert.equal(agentStatus({connected: true}), "connected");
+});
+
+import {isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "../js/logic.js";
+test("logSays", () => {
+  assert.equal(logSays({type: "badge.swipe", data: {holder: "Ana", authorized: false}}), "Badge: Ana (denied)");
+  assert.equal(logSays({type: "auth.unlock", host: "DESK-01", data: {user: "ana"}}), "Unlock DESK-01 (ana)");
+  assert.equal(logSays({type: "auth.lock", host: "DESK-01", data: {user: "ana"}}), "Lock DESK-01 (ana)");
+  assert.equal(logSays({type: "auth.login", data: {user: "ana", source_ip: "192.168.43.23", decision: "deny"}}), "Login ana from .23 (deny)");
+  assert.equal(logSays({type: "auth.attempt", data: {user: "ana", source_ip: "192.168.43.23"}}), "Login attempt ana from .23");
+  assert.equal(logSays({type: "usb.inserted", host: "DESK-01", data: {drive: "E:"}}), "USB inserted E: on DESK-01");
+  assert.equal(logSays({type: "usb.removed", host: "DESK-01", data: {}}), "USB removed ? on DESK-01");
+  assert.equal(logSays({type: "net.upload_spike", data: {process: "x.exe", remote_ip: "1.2.3.4"}}), "Upload x.exe -> 1.2.3.4");
+  assert.equal(logSays({type: "other", title: "T"}), "T");
+});
+test("isLogEvent", () => {
+  assert.ok(isLogEvent({layer: "digital", type: "x"}) && isLogEvent({layer: "physical", type: "badge.swipe"}));
+  assert.ok(!isLogEvent({layer: "physical", type: "zone.enter"}));
+});
+const bcEv = (bc) => ({type: "auth.attempt", ts: 1, data: {body_check: bc}});
+test("roomSays", () => {
+  assert.equal(roomSays(bcEv({zone: "desk", body: false, sensing: "ok"})), "Desk: EMPTY");
+  assert.equal(roomSays(bcEv({zone: "desk", body: true, sensing: "ok"})), "Desk: person");
+  assert.equal(roomSays(bcEv({zone: "desk", body: true, sensing: "blinded"})), "Sensing blinded");
+  assert.equal(roomSays(bcEv({zone: null, body: null, sensing: "ok"})), "No zone bound");
+  assert.equal(roomSays({type: "auth.attempt", ts: 1, data: {}}), "—");
+  const sw = {type: "badge.swipe", ts: 100, data: {}};
+  assert.equal(roomSays(sw, []), "Door: no crossing");
+  assert.equal(roomSays(sw, [{type: "door.cross", ts: 103, data: {direction: "in"}}]), "1 in at door");
+});
+test("checkMark", () => {
+  assert.equal(checkMark(bcEv({zone: "desk", body: true, sensing: "blinded"})).kind, "warn");
+  assert.equal(checkMark(bcEv({zone: "desk", body: true, sensing: "ok"})).kind, "ok");
+  assert.equal(checkMark(bcEv({zone: "desk", body: false, sensing: "ok"})).mark, "—");
+  assert.equal(checkMark({type: "badge.swipe", ts: 100, data: {}}, new Map(), [{type: "door.cross", ts: 101, data: {direction: "in"}}]).kind, "ok");
+});
+test("buildEvidenceMap + bad precedence", () => {
+  const m = buildEvidenceMap([{id: "e_al", type: "alert.login_no_body", related: ["e_a"]}, {id: "e_x", type: "auth.attempt", related: ["e_b"]}]);
+  assert.deepEqual(m.get("e_a"), {alertId: "e_al", alertType: "alert.login_no_body"});
+  assert.equal(m.has("e_b"), false);
+  const ev = {id: "e_a", type: "auth.attempt", ts: 1, data: {body_check: {zone: "desk", body: true, sensing: "ok"}}};
+  const c = checkMark(ev, m);
+  assert.equal(c.kind, "bad");
+  assert.equal(c.mark, "✗");
+  assert.equal(c.label, "login_no_body");
+  assert.equal(c.alertId, "e_al");
+  assert.equal(checkMark({...ev, id: "e_z", data: {body_check: {zone: "desk", body: true, sensing: "blinded"}}}, m).kind, "warn");
+});
+
+import {pickAlert} from "../js/logic.js";
+test("pickAlert", () => {
+  const evs = [
+    {id: "a", type: "alert.ghost", severity: "high"},
+    {id: "b", type: "alert.linger", severity: "medium"},
+    {id: "c", type: "door.cross", severity: "critical"},
+  ];
+  assert.equal(pickAlert(evs, new Set()).id, "a");
+  assert.equal(pickAlert(evs, new Set(["a"])), null);
+  evs.push({id: "d", type: "alert.exfiltration", severity: "critical"});
+  assert.equal(pickAlert(evs, new Set()).id, "d");
+  assert.equal(pickAlert(evs, new Set(["d"])).id, "a");
+});
+
+import {polygonPoints, linkState, zoneFill, agentLook, toPx} from "../js/logic.js";
+test("map helpers", () => {
+  assert.equal(polygonPoints([[0, 0], [3, 0], [1.5, 1.5]], 3), "80,80 380,80 230,230");
+  assert.deepEqual(toPx([3, 3], 3), [380, 380]);
+  assert.deepEqual([{z: 2.9}, {z: 3}, {z: 5}, undefined, {z: null}].map(linkState), ["ok", "warn", "hot", "none", "none"]);
+  assert.equal(zoneFill({occupied: false, presumed: true}), "presumed");
+  assert.equal(zoneFill({occupied: true, presumed: true}), "occupied");
+  assert.equal(zoneFill(undefined), "empty");
+  assert.deepEqual(agentLook({connected: true, locked: true}), {locked: true, isolated: false, status: "locked"});
+});
+
+import {isFreshDoorEvent} from "../js/logic.js";
+test("isFreshDoorEvent", () => {
+  assert.equal(isFreshDoorEvent({type: "door.cross", ts: 100}, 104), true);
+  assert.equal(isFreshDoorEvent({type: "door.cross", ts: 100}, 106), false);
+  assert.equal(isFreshDoorEvent({type: "zone.enter", ts: 100}, 100), false);
+});
+
+import {functionsOf} from "../js/logic.js";
+test("functionsOf", () => {
+  assert.deepEqual(functionsOf(["DE.CM-02", "DE.AE-03", "PR.IR"]), ["DE", "PR"]);
+  assert.deepEqual(functionsOf(undefined), []);
+});
