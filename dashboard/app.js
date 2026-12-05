@@ -3,6 +3,7 @@ import {api} from "./js/api.js";
 import {connectWs} from "./js/ws.js";
 import {initTimeline} from "./js/timeline.js";
 import {initTopbar} from "./js/topbar.js";
+import {initLogsVsBody} from "./js/logsvsbody.js";
 
 const toast = document.querySelector("#toast");
 let toastTimer;
@@ -20,6 +21,7 @@ onState(initTopbar);
 onHello(initTopbar);
 initTopbar();
 initTimeline();
+initLogsVsBody();
 connectWs();
 
 document.querySelector("#btn-lock-desk01").onclick = async () => {

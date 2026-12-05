@@ -22,3 +22,37 @@ test("agentStatus", () => {
   assert.equal(agentStatus({connected: true, locked: true}), "locked");
   assert.equal(agentStatus({connected: true}), "connected");
 });
+
+import {isLogEvent, logSays, roomSays, checkMark} from "../js/logic.js";
+test("logSays", () => {
+  assert.equal(logSays({type: "badge.swipe", data: {holder: "Ana", authorized: false}}), "Badge: Ana (denied)");
+  assert.equal(logSays({type: "auth.unlock", host: "DESK-01", data: {user: "ana"}}), "Unlock DESK-01 (ana)");
+  assert.equal(logSays({type: "auth.lock", host: "DESK-01", data: {user: "ana"}}), "Lock DESK-01 (ana)");
+  assert.equal(logSays({type: "auth.login", data: {user: "ana", source_ip: "192.168.43.23", decision: "deny"}}), "Login ana from .23 (deny)");
+  assert.equal(logSays({type: "auth.attempt", data: {user: "ana", source_ip: "192.168.43.23"}}), "Login attempt ana from .23");
+  assert.equal(logSays({type: "usb.inserted", host: "DESK-01", data: {drive: "E:"}}), "USB inserted E: on DESK-01");
+  assert.equal(logSays({type: "usb.removed", host: "DESK-01", data: {}}), "USB removed ? on DESK-01");
+  assert.equal(logSays({type: "net.upload_spike", data: {process: "x.exe", remote_ip: "1.2.3.4"}}), "Upload x.exe -> 1.2.3.4");
+  assert.equal(logSays({type: "other", title: "T"}), "T");
+});
+test("isLogEvent", () => {
+  assert.ok(isLogEvent({layer: "digital", type: "x"}) && isLogEvent({layer: "physical", type: "badge.swipe"}));
+  assert.ok(!isLogEvent({layer: "physical", type: "zone.enter"}));
+});
+const bcEv = (bc) => ({type: "auth.attempt", ts: 1, data: {body_check: bc}});
+test("roomSays", () => {
+  assert.equal(roomSays(bcEv({zone: "desk", body: false, sensing: "ok"})), "Desk: EMPTY");
+  assert.equal(roomSays(bcEv({zone: "desk", body: true, sensing: "ok"})), "Desk: person");
+  assert.equal(roomSays(bcEv({zone: "desk", body: true, sensing: "blinded"})), "Sensing blinded");
+  assert.equal(roomSays(bcEv({zone: null, body: null, sensing: "ok"})), "No zone bound");
+  assert.equal(roomSays({type: "auth.attempt", ts: 1, data: {}}), "—");
+  const sw = {type: "badge.swipe", ts: 100, data: {}};
+  assert.equal(roomSays(sw, []), "Door: no crossing");
+  assert.equal(roomSays(sw, [{type: "door.cross", ts: 103, data: {direction: "in"}}]), "1 in at door");
+});
+test("checkMark", () => {
+  assert.equal(checkMark(bcEv({zone: "desk", body: true, sensing: "blinded"})).kind, "warn");
+  assert.equal(checkMark(bcEv({zone: "desk", body: true, sensing: "ok"})).kind, "ok");
+  assert.equal(checkMark(bcEv({zone: "desk", body: false, sensing: "ok"})).mark, "—");
+  assert.equal(checkMark({type: "badge.swipe", ts: 100, data: {}}, new Map(), [{type: "door.cross", ts: 101, data: {direction: "in"}}]).kind, "ok");
+});
