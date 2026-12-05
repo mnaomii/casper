@@ -1,8 +1,8 @@
-# Room scan (A1.16c)
+# Room scan
 
 Room scan is a proof of concept. It maps static obstacles in the room using only Wi-Fi. The phone is the transmitter. It is placed on 16 floor marks, and two receivers (C6 and CAM) record how much signal reaches them from each mark. Comparing a scan with no object against a scan with one shows where the signal loss is. The method follows Depatla, Buckland and Mostofi, "X-ray vision with only WiFi power measurements using Rytov wave models", IEEE Trans. Vehicular Technology, 2015.
 
-The result is a coarse heatmap drawn over the room, not a floor plan. Each cell is about 0.75 m. Lines run from each spot to each receiver, so the map shows streaks toward the two receivers. Metal and water show up clearly. Wood and plastic barely show. A person who stands still also shows up.
+The result is a coarse heatmap drawn over the room, not a floor plan. The image cells are 0.25 m, but the useful resolution is about 0.75 m, the spot spacing. Lines run from each spot to each receiver, so the map shows streaks toward the two receivers. Metal and water show up clearly. Wood and plastic barely show. A person who stands still also shows up.
 
 ## Setup
 
@@ -15,8 +15,8 @@ The result is a coarse heatmap drawn over the room, not a floor plan. Each cell 
 
 1. Disarm the system. The scan refuses to start while the system is armed.
 2. In the Setup tab, click "Scan room: reference".
-3. Follow the banner on the map. "Place phone at B2" means to put the phone on that mark. The banner then shows "Measuring B2" while it records.
-4. During the measurement, put the phone down and step out of the 3 x 3 m square. Stay away from the room while the banner says "Measuring".
+3. Follow the banner on the map. "Place phone at B2 · 4 s" is a countdown. Put the phone on the stool on that mark, then step out of the 3 x 3 m square before it reaches 0.
+4. "Measuring B2 · 5 s" records for 5 s. Nobody may stand in the 3 x 3 m square during this time. Stay out of the square until the banner moves to the next spot.
 5. A scan takes about 2.5 minutes. The count on the map shows the spots done, for example 3/16.
 6. Place the object in the room.
 7. Write the object's real outline into `objects:` in `config/room.yaml`. Coordinates are in metres, using the same frame as the nodes:
@@ -37,7 +37,7 @@ While a scan runs, the door, zone and occupancy logic is paused. At the end of t
 
 Put the phone back on its door mark. The door links 0-2 and 2-3 depend on that exact position. If the links look wrong, run the empty-room calibration again.
 
-Scan files are saved in `data/scans/` as `reference.json` and `current.json`. The folder sits next to `data/calibration.json`. To start over, delete those two files and run the reference scan again. The dashboard reloads the state from disk.
+Scan files are saved in `data/scans/` as `reference.json` and `current.json`. The folder sits next to `data/calibration.json`. To start over, run the reference scan again. It overwrites `reference.json`. Deleting the files only takes effect after a backend restart, because scans are loaded only when the backend starts.
 
 ## Troubleshooting
 
