@@ -1,0 +1,4 @@
+soc_ip: 192.168.43.10
+hosts:
+  DESK-01: {ip: 192.168.43.21, zone: desk, users: [ana]}
+  ATTACKER: {ip: 192.168.43.23}
