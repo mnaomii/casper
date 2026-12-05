@@ -2,7 +2,7 @@ import pytest
 
 from bvl.rules import radio
 from bvl.rules.radio import CSF_TAGS, RadioRule
-from tests.fakes_d import FakeCtx, FakeState
+from fakes_d import FakeCtx, FakeState
 
 BURST = {"count": 30, "window_s": 5, "node": 1, "bssid_hash": "2d15081b",
          "target_hash": "broadcast", "reasons": [7]}
