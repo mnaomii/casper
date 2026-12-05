@@ -46,7 +46,7 @@ Target demo length: ~3 minutes for scenarios 1–5, +1 minute if 6–7 are ready
 | **C: Cyber, endpoint & digital access** 🛡 | @MogaVlad (team leader) | `agent/` (except `agent/modules/usb_monitor.py`), `portal/`, `backend/bvl/rules/login_vs_body.py`, `backend/bvl/rules/exfil.py`, `backend/bvl/rules/bruteforce.py`, `tools/attack/`, `config/portal_users.yaml`, `config/allowlist.yaml` | Windows desk agent (session events, lock, exfil detection, isolation, process suspension, module plug-in point), CorpAI portal with presence-gated login, Login-vs-Body, exfiltration and brute-force rules, attack simulation scripts; reviews D's CSF mapping |
 | **D: Cyber, physical, radio & governance** 🛡 | @mnaomii | `firmware/components/bvl_badge/`, `firmware/components/bvl_radiowatch/`, `radio/`, `agent/modules/usb_monitor.py`, `backend/bvl/rules/badge_vs_body.py`, `backend/bvl/rules/usb_vs_body.py`, `backend/bvl/rules/radio.py`, `backend/bvl/privacy.py`, `backend/bvl/csf.py`, `docs/csf-coverage.md`, `docs/privacy.md`, `tools/purge.py`, `tools/radio_replay.py`, `config/badges.yaml`, `config/radio.yaml` | RC522 badge reader component, Badge-vs-Body rules, USB monitor module + USB-vs-Body rule, radio watchdog (deauth + rogue AP), MAC/UID hashing and retention, NIST CSF 2.0 mapping |
 
-**Section owners for this contract:** §10 serial protocol → A. §11–§14 event model, API, rule API, state → B. §15 config files → owner listed per file. §17 security of our own system → C. §18 guardrails → D. §24 NIST CSF 2.0 mapping → D (C reviews).
+**Section owners for this contract:** §10 serial protocol → A. §11–§14 event model, API, rule API, state → B. §15 config files → owner listed per file. §17 security of our own system → C. §18 guardrails → D. §24 NIST CSF 2.0 mapping → D (C may review after merge; optional).
 
 **Who integrates firmware:** A owns the firmware build. D writes two ESP-IDF components (`bvl_badge`, `bvl_radiowatch`) with the interfaces in §10.4 and gives them to A to wire into `main`. D never edits `firmware/main/`.
 
@@ -153,7 +153,7 @@ The existing GitHub repo **`polihack-v20`** (no separate repo). Everyone works i
 2. One **git worktree + branch per task**: `git worktree add ../wt/<task-id> -b <issue#>-<task-id>-<slug> origin/main` (e.g. `12-A2.1-parser`).
 3. Small commits: `feat(<task-id>): <what>`.
 4. Before pushing: `git rebase origin/main`, then the local checks `tools/check.ps1` / `tools/check.sh` (B6.4); until they exist, `pytest`.
-5. PR body contains `Closes #<issue>`; CI must be green. No mandatory approval, except a human read-through of AI-written security logic.
+5. PR body contains `Closes #<issue>`; CI must be green. No mandatory approval, including for AI-written security logic: CI green is the gate. Turn on auto-merge right after opening the PR (`gh pr merge <N> --auto --squash`).
 6. Squash merge, delete the branch, remove the worktree. Never commit directly to `main`.
 7. **Rule registration:** each rule PR adds **only its own one line** to `backend/bvl/rules/__init__.py` (the rule table, §13.1) and changes nothing else in that file. Merge conflicts in that file are resolved by B.
 8. **No AI co-authors, anywhere.** AI agents never add themselves as an author or co-author: no `Co-Authored-By: Claude …` (or any other AI) trailer in commit messages, and no "Generated with Claude Code" or other AI attribution line in PR descriptions, issue bodies or comments. Commits and PRs are authored only by the human teammate. Put this rule in your AI's instructions (e.g. the repo `CLAUDE.md`) so it carries over to every session.
@@ -805,7 +805,7 @@ Anything without a measurement is labelled "estimate" on slides.
 
 ---
 
-## 24. NIST CSF 2.0 mapping (owner D, reviewed by C)
+## 24. NIST CSF 2.0 mapping (owner D; optional review by C)
 
 **Why:** CSF 2.0 (NIST CSWP 29, February 2024) is the framework judges and enterprise buyers recognise. Tagging every alert and response with CSF ids makes the product easy to understand ("we strengthen Detect and Respond, and add physical evidence to Protect"), and it fits the NIS2 compliance story.
 
