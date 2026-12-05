@@ -108,3 +108,19 @@ Then train (every session, the odd ones included: their odd intervals are kept o
     --out data\ml\anomaly_model.npz --report data\ml\anomaly_report.json
 ```
 It prints false alarms per hour on held-out normal sessions and recall / latency for foil and tailgate. With under an hour of normal data, "1 false alarm per hour" means none at all on what was recorded.
+
+## Intruder score (ML9, #383)
+The intruder score fuses the sensing, the emulated badge and (optionally) the ML8 anomaly score. It is advisory only and off by default (`config/room.yaml` `ml_intruder.mode: "off"`; `"shadow"` publishes `state["ml_intruder"]` and `ml.intruder` events). To measure it, the sessions need `badge` labels (key `b`) for every authorised entry: an `in` with no `badge` in the 5 s before counts as an intruder entry. Record one extra session:
+
+| Session (`--scenario`) | What | Keys |
+|---|---|---|
+| `ml-intruder` | Walker A badges in (`b`) and enters, works 30 s, leaves; then walker B enters **without** a badge, sits at the desk 30 s, leaves; repeat twice | `b` at the swipe, `i` / `o` at each crossing |
+
+Then evaluate (every session with its labels; the ones without `badge` labels but with people show as "all unbadged" in the table):
+```powershell
+.venv\Scripts\python.exe tools\ml\eval_intruder.py --empty recordings\ml-empty-a-<HHMMSS>.jsonl `
+    --session recordings\ml-intruder-<HHMMSS>.jsonl recordings\ml-intruder-<HHMMSS>.labels.jsonl `
+    --session recordings\ml-tailgate-<HHMMSS>.jsonl recordings\ml-tailgate-<HHMMSS>.labels.jsonl `
+    [--anomaly-model data\ml\anomaly_model.npz] --out data\ml\intruder_eval.json
+```
+It prints detection and latency for intruder entries and tailgates and false alarms per hour on normal sessions. `tools\ml\fit_intruder.py` (same arguments, `--out data\ml\intruder_weights.json`) fits the weights in-sample and prints a `weights:` line for `room.yaml`; check it with `eval_intruder.py` on other sessions before using it.

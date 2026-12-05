@@ -403,7 +403,7 @@ Every fact in the system is an **event**. Events are JSON objects, immutable, ap
 | `type` | From the catalogue below. Dotted lowercase |
 | `layer` | `physical` / `digital` / `radio` / `response` / `system`. Drives timeline colour |
 | `severity` | `info` / `low` / `medium` / `high` / `critical` |
-| `source` | `sensing`, `badge`, `agent:DESK-01`, `portal`, `radio`, `engine`, `rule:<name>`, `operator` |
+| `source` | `sensing`, `badge`, `agent:DESK-01`, `portal`, `radio`, `engine`, `rule:<name>`, `operator`, `ml` (advisory ML output) |
 | `title` | Short human sentence for the timeline (≤ 80 chars) |
 | `zone`, `host` | Optional, null if not applicable |
 | `data` | Type-specific fields (see catalogue) |
@@ -488,6 +488,11 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 | `alert.bruteforce` | C | high |
 | `alert.sensing_blinded` | A | high |
 | `alert.node_offline` | A | medium |
+
+**Advisory ML (producer D, ML9 #383; never an alert, rules don't subscribe)**
+| type | data |
+|---|---|
+| `ml.intruder` | `{score, level: "low"\|"elevated"\|"high", prev_level, reasons: [{case, contribution, text, fading?}], badged, suspects, advisory: true}`: source `ml`, layer `physical`, severity `info` (low) or `low` (elevated / high). Emitted only when the intruder-score level changes, only with `room.yaml` `ml_intruder.mode: shadow`. `case` is `ghost` / `excess` / `desk` / `anomaly`. Advisory: the rule engine stays the decision-maker |
 
 **System**
 | type | data |
@@ -638,6 +643,7 @@ Sent at 5 Hz on `/ws/ui` and returned by `GET /api/state`:
 ```
 - `occupied` = motion detected now. `presumed` = no motion now, but the person is assumed still there (sat down) based on "last seen" memory and door count (A defines the logic). **Rules treat `occupied OR presumed` as "a body is there".** Helper: `st.body_in(zone) -> bool`.
 - `sensing` = `ok` / `calibrating` / `uncalibrated` / `blinded` / `replay`. A's sensing engine never sets `blinded` itself: A's tamper rule sets `st.extras["blinded"] = True` on `alert.sensing_blinded` and back to `False` on `system.sensing_restored`; B's `RoomState.snapshot()` reports `sensing: "blinded"` while that flag is true (in every mode).
+- `ml_intruder` (ML9 #383, D) is present **only** when `room.yaml` `ml_intruder.mode` is `shadow`: `{"mode": "shadow", "ts", "score": 0-1, "level": "low"|"elevated"|"high", "reasons": [...], "target", "evidence": {ghost, excess, desk, anomaly}, "badged", "suspects"}`. Advisory only (same `reasons` as the `ml.intruder` event). ML5's `ml` key (#371) is separate.
 - `nodes[n].channel` = the channel from the node's last `HB` line (`null` before the first one). Preflight checks that every node is on `room.yaml` `sensing.channel`.
 
 ---
@@ -668,7 +674,22 @@ sensing:
   z_on: 5.0
   z_off: 3.0
   presume_hold_s: 120
+ml_intruder:                   # ML9 (#383, owner D): advisory intruder score, never raises alert.*
+  mode: "off"                  # "off" (default) | "shadow": state["ml_intruder"] + ml.intruder on level changes
+  badge_window_s: 10.0
+  empty_reset_s: 3.0
+  presumed_evidence: 0.7
+  zone_excess_evidence: 0.5
+  long_crossing_evidence: 0.5
+  anomaly_p0: 0.95
+  anomaly_model: null          # ML8 model path, e.g. data/ml/anomaly_model.npz; null = no anomaly term
+  rise_tau_s: 0.3
+  decay_half_life_s: 5.0
+  levels: {elevated: 0.4, high: 0.7}
+  weights: {ghost: 0.9, excess: 0.8, desk: 0.95, anomaly: 0.75}   # score = 1 - prod(1 - w_i * e_i)
 ```
+`ml_intruder` (owner D, in A's file): quote `"off"` (bare `off` is a YAML boolean, also read as off). Every key has the same default in `bvl/sensing/ml/intruder.py`.
+
 `nodes.<id>.kind` is `esp32` (default) or `ext`. An `ext` node is a phone or laptop that only appears as a CSI source (an ext slot, card A1.13): it has no port, no `HB`, and it counts as online while its CSI arrives. In the §14 state its `chip`, `fw`, `channel` and `last_seen` are `null`, so the tamper silent check covers ESP32s only. The 4-ESP32 square (all six links, no `kind`) is still valid.
 
 `config/hosts.yaml` [B]

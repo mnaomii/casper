@@ -23,6 +23,7 @@ class RoomState:
         self.agents: dict = {}
         self.radio = {"aps": []}
         self.last_badge = None
+        self.ml_intruder: dict | None = None  # ML9 advisory score; only set (and serialised) in shadow mode
         self._frag: dict = {}
         self._sim_zones = {z: _empty_zone() for z in self.zone_ids}
         self._sim_occupancy = 0
@@ -115,7 +116,10 @@ class RoomState:
             calibration = f.get("calibration", {"empty_at": None, "zones": []})
         if self.extras.get("blinded"):
             sensing = "blinded"
-        return {"ts": self.clock(), "mode": self.mode, "armed": self.armed, "sensing": sensing,
+        snap = {"ts": self.clock(), "mode": self.mode, "armed": self.armed, "sensing": sensing,
                 "occupancy": self.occupancy, "zones": self._zones(), "links": links, "nodes": nodes,
                 "agents": self.agents, "calibration": calibration, "radio": self.radio,
                 "last_badge": self.last_badge}
+        if self.ml_intruder is not None:
+            snap["ml_intruder"] = self.ml_intruder
+        return snap

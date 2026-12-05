@@ -14,6 +14,7 @@ from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
 from bvl.core.engine import RuleEngine
 from bvl.core.ingest_glue import IngestGlue
+from bvl.core.intruder_live import attach_intruder
 from bvl.core.recorder import Recorder
 from bvl.core.runtime import Runtime
 from bvl.core.enrich import make_body_check_enricher
@@ -51,7 +52,13 @@ def _tasks(rt: Runtime) -> list:
         if rt.recorder is not None:
             rt.recorder.flush()
 
-    return [(0.2, engine_tick), (0.1, sensing_tick), (0.2, state_broadcast), (1.0, recorder_flush)]
+    async def intruder_tick():
+        rt.intruder.tick(rt.clock())
+
+    tasks = [(0.2, engine_tick), (0.1, sensing_tick), (0.2, state_broadcast), (1.0, recorder_flush)]
+    if rt.intruder is not None:  # ML9, advisory; absent when ml_intruder.mode is off
+        tasks.append((0.2, intruder_tick))
+    return tasks
 
 
 def create_app(root: Path | None = None, start_background: bool = True) -> FastAPI:
@@ -85,6 +92,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
         RULES = []
     rt.engine = RuleEngine(rt, RULES)
     bus.attach_engine_queue(rt.engine.queue)
+    rt.intruder = attach_intruder(rt)  # ML9: None unless config/room.yaml ml_intruder.mode is shadow
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
