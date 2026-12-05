@@ -7,6 +7,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "bvl_io.h"
@@ -14,6 +15,7 @@
 #include "esp_idf_version.h"
 #include "esp_netif.h"
 #include "esp_now.h"
+#include "esp_random.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -176,8 +178,11 @@ static void tx_task(void *arg)
         if (err != ESP_OK) {
             atomic_fetch_add(&s_tx_fail, 1);
         }
-        uint32_t ms = 1000u / (s_rate_hz ? s_rate_hz : 1);
-        vTaskDelay(pdMS_TO_TICKS(ms) > 0 ? pdMS_TO_TICKS(ms) : 1);
+        // A1.6a: free-running with +-20 % jitter so the nodes do not stay in lockstep.
+        double period_ms = 1000.0 / (double)(s_rate_hz ? s_rate_hz : 1);
+        double r = (double)esp_random() / 4294967295.0;
+        TickType_t ticks = pdMS_TO_TICKS((uint32_t)(period_ms * (0.8 + 0.4 * r) + 0.5));
+        vTaskDelay(ticks > 0 ? ticks : 1);
     }
 }
 
@@ -273,6 +278,23 @@ static esp_err_t csi_start(void)
     return err;
 }
 
+// ------------------------------------------------------------------ commands
+// RATE <hz> (A1.6a): 1..200, not stored in NVS.
+static void cmd_rate(const char *arg)
+{
+    char cmd[32];
+    char *end = NULL;
+    long hz = strtol(arg, &end, 10);
+    snprintf(cmd, sizeof cmd, "RATE %s", arg);
+    if (arg[0] == '\0' || end == NULL || *end != '\0' || hz < 1 || hz > 200) {
+        bvl_reply_nak(cmd, "bad_arg");
+        return;
+    }
+    bvl_csi_set_rate((uint16_t)hz);
+    snprintf(cmd, sizeof cmd, "RATE %ld", hz);
+    bvl_reply_ack(cmd);
+}
+
 // ------------------------------------------------------------------ start
 static esp_err_t set_phy_rate(void)
 {
@@ -339,6 +361,7 @@ esp_err_t bvl_csi_start(void)
         }
     }
 
+    bvl_io_register_command("RATE", cmd_rate);
     xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
     xTaskCreate(dbg_task, "bvl_dbg", DBG_TASK_STACK, NULL, DBG_TASK_PRIO, NULL);
     return ESP_OK;
