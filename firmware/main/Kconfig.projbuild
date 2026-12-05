@@ -55,6 +55,18 @@ menu "Body-vs-Logs"
         range 1 100
         default 10
 
+    config BVL_RX_WATCHDOG_S
+        int "Restart once if the radio receives nothing for this many seconds (0 = off)"
+        range 0 600
+        default 30
+        help
+            Seen on the ESP32-C6 (2026-12-05): after some resets through the USB port the board kept
+            sending probes but received no useful frame (no probe, no CSI from a known node or bound
+            transmitter, only a few stray frames) until a hard reset. If no useful frame arrives for this
+            long, the node logs `rx_stuck` and restarts. It restarts
+            at most once in a row: if it is still deaf after that restart (e.g. a single board alone
+            on a desk), it only logs.
+
     config BVL_FW_VERSION
         string "Firmware version reported in boot and HB lines"
         default "0.1.0"

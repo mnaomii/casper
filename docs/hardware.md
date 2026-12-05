@@ -27,6 +27,7 @@ Decided at C1 (contract §4.2): (a) USB to the SOC laptop, or (b) power banks + 
 - Decision: **(a) both boards on USB to the SOC laptop**, no relay (card A1.13, 2026-12-05). The relay (A1.11) stays in the firmware, off.
 - Serial budget: the ESP32-CAM goes through the Uno. At 115200 baud that is about 11 KB/s, near the limit for the door link (about 30 to 40 lines/s) plus two ext sources. Use 921600 baud if the bridge carries it (the firmware default), otherwise `RATE 20` on the C6.
 - The C6 has native USB: its baud does not matter.
+- C6 deaf after a reset (2026-12-05): twice, after the port was reopened (the C6 resets when a program opens its USB port), the C6 kept sending probes but received nothing (`rx_probe` frozen in `HB`, no `CSI` lines, the relayed node gone) until `esptool --after hard_reset chip_id`. Not reproduced on demand. The firmware now restarts by itself once when no useful frame arrives for 30 s (`CONFIG_BVL_RX_WATCHDOG_S`, log `rx_stuck 30s restarting`), and the boot line says why it reset (`boot fw=0.1.0 rst=<esp_reset_reason>`, 3 = its own restart). If it is still deaf after that restart it only logs `rx_stuck ... (already restarted once)`: then do the esptool hard reset.
 - First day with the boards: follow [bringup.md](bringup.md).
 
 ## Throughput
