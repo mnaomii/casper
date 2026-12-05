@@ -25,11 +25,18 @@ MAC_RE = re.compile(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}")
 BROADCAST = "ff:ff:ff:ff:ff:ff"
 SYNTHETIC_PREFIX = "02:00:00:00:00:"
 
+# Transmit/attack patterns: forbidden in every file, no exemptions.
 TX_PATTERNS = (
     "esp_wifi_80211_tx", "esp_wifi_deauth_sta", "Dot11Deauth", "aireplay", "mdk4",
-    "esp_wifi_set_promiscuous_rx_cb",
 )
-TX_ALLOWED_PARTS = ("bvl_radiowatch", "flipper", "ble_spam")
+# Receive-only promiscuous callback: allowed only in these places.
+# bvl_ext.c is the A1.11 external-transmitter mode (#320): receive-only, our own
+# devices are bound by explicit TX <slot> <mac>. Allowed by D on 2026-12-05
+# because the team has one ESP32. It must never gain a transmit call
+# (TX_PATTERNS still apply to it).
+RX_CB_PATTERN = "esp_wifi_set_promiscuous_rx_cb"
+RX_CB_ALLOWED_PARTS = ("bvl_radiowatch", "flipper", "ble_spam")
+RX_CB_ALLOWED_FILES = ("firmware/components/bvl_csi/bvl_ext.c",)
 TX_DIRS = ("firmware", "backend", "agent", "tools", "radio", "portal")
 INFERENCE_WORDS = ("emotion", "gait", "stress_level", "breathing", "heart_rate", "face_recog")
 INFERENCE_DIRS = ("backend/bvl", "firmware/components", "agent", "tools")
@@ -79,15 +86,16 @@ def check_g1_no_tx_code(root: Path) -> tuple[str, str]:
     hits = []
     for sub in TX_DIRS:
         for p, rel in _files(root, sub):
-            if any(part in rel for part in TX_ALLOWED_PARTS):
-                continue
             low = _read(p).lower()
-            for pat in TX_PATTERNS:
+            rx_ok = (rel in RX_CB_ALLOWED_FILES
+                     or any(part in rel for part in RX_CB_ALLOWED_PARTS))
+            pats = TX_PATTERNS if rx_ok else TX_PATTERNS + (RX_CB_PATTERN,)
+            for pat in pats:
                 if pat.lower() in low:
                     hits.append(f"{rel} ({pat})")
     if hits:
         return FAIL, "transmit/attack code found: " + ", ".join(hits)
-    return PASS, "no transmit/attack code outside bvl_radiowatch, flipper, ble_spam"
+    return PASS, "no transmit/attack code; promiscuous rx callback only in bvl_radiowatch and bvl_ext.c"
 
 
 def check_g2_radiowatch_headers_only(root: Path) -> tuple[str, str]:

@@ -58,6 +58,30 @@ def test_g1_allowed_in_radiowatch(repo):
     assert status(repo, "G1") == "PASS"
 
 
+EXT = "firmware/components/bvl_csi/bvl_ext.c"
+
+
+def test_g1_bvl_ext_rx_cb_passes(repo):
+    write(repo, EXT, "esp_wifi_set_promiscuous_rx_cb(on_promisc);\n")
+    assert status(repo, "G1") == "PASS"
+
+
+def test_g1_bvl_ext_tx_fails(repo):
+    write(repo, EXT, "esp_wifi_80211_tx(0, buf, 10, false);\n")
+    assert status(repo, "G1") == "FAIL"
+
+
+@pytest.mark.parametrize("rel", ["firmware/components/bvl_csi/bvl_csi.c", "firmware/main/x.c"])
+def test_g1_rx_cb_elsewhere_fails(repo, rel):
+    write(repo, rel, "esp_wifi_set_promiscuous_rx_cb(cb);\n")
+    assert status(repo, "G1") == "FAIL"
+
+
+def test_g1_radiowatch_tx_fails(repo):
+    write(repo, "firmware/components/bvl_radiowatch/src/a.c", "esp_wifi_80211_tx(0, b, 1, 0);\n")
+    assert status(repo, "G1") == "FAIL"
+
+
 def test_g2_cases(repo):
     c = repo / "firmware/components/bvl_radiowatch/src/bvl_radiowatch.c"
     assert status(repo, "G2") == "PASS"

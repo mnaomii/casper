@@ -86,6 +86,14 @@ class RoomState:
     def zone_empty(self, zone: str | None) -> bool:
         return not self.body_in(zone)
 
+    @property
+    def occupancy(self) -> int:
+        """People in the room (rules read ``st.occupancy``, e.g. badge_vs_body): the sim counter in sim mode,
+        else the sensing fragment's count. Same value as ``snapshot()["occupancy"]``."""
+        if self.mode == "sim":
+            return self._sim_occupancy
+        return self._frag.get("occupancy", 0)
+
     def zone_for(self, host: str | None = None, user: str | None = None) -> str | None:
         hosts = self.hosts_cfg.get("hosts") or {}
         if host and (hosts.get(host) or {}).get("zone"):
@@ -98,16 +106,16 @@ class RoomState:
     def snapshot(self) -> dict:
         sim = self.mode == "sim"
         if sim:
-            sensing, occupancy = self._sim_sensing, self._sim_occupancy
+            sensing = self._sim_sensing
             links, nodes, calibration = {}, {}, {"empty_at": None, "zones": []}
         else:
             f = self._frag
-            sensing, occupancy = f.get("sensing", "uncalibrated"), f.get("occupancy", 0)
+            sensing = f.get("sensing", "uncalibrated")
             links, nodes = f.get("links", {}), f.get("nodes", {})
             calibration = f.get("calibration", {"empty_at": None, "zones": []})
         if self.extras.get("blinded"):
             sensing = "blinded"
         return {"ts": self.clock(), "mode": self.mode, "armed": self.armed, "sensing": sensing,
-                "occupancy": occupancy, "zones": self._zones(), "links": links, "nodes": nodes,
+                "occupancy": self.occupancy, "zones": self._zones(), "links": links, "nodes": nodes,
                 "agents": self.agents, "calibration": calibration, "radio": self.radio,
                 "last_badge": self.last_badge}
