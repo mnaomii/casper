@@ -109,3 +109,26 @@ def test_reset_sim():
     st.reset_sim()
     snap = st.snapshot()
     assert snap["sensing"] == "ok" and snap["occupancy"] == 0 and not st.body_in("desk")
+
+
+def test_occupancy_property_matches_snapshot():
+    st = RoomState({}, HOSTS)
+    assert st.occupancy == 0
+    st.set_sensing_fragment({"sensing": "ok", "occupancy": 2})
+    assert st.occupancy == 2 == st.snapshot()["occupancy"]
+    st.set_mode("sim")
+    st.apply_event(ev("door.cross", data={"direction": "in"}))
+    assert st.occupancy == 1 == st.snapshot()["occupancy"]
+
+
+def test_badge_vs_body_zone_enter_on_real_roomstate():
+    """badge_vs_body reads st.occupancy; it used to crash with AttributeError on the real RoomState."""
+    from fakes_d import FakeCtx
+
+    from bvl.rules.badge_vs_body import BadgeVsBodyRule
+
+    rule, st = BadgeVsBodyRule(), sim_state()
+    ctx = FakeCtx(cfg={"badge_vs_body": {"badge_window_s": 10, "tailgate_window_s": 8, "cooldown_s": 15}})
+    ctx.feed(rule, st, "zone.enter", at=0, zone="desk")
+    ctx.tick(rule, st, 2.0)
+    assert [a["type"] for a in ctx.alerts] == ["alert.ghost"]
