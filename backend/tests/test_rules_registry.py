@@ -10,6 +10,7 @@ def _run(table=None):
     if table is not None:
         src = src.replace('("tamper", "TamperRule"),', ",".join(map(repr, table)) + ",")
         src = src.replace('("usb_vs_body", "UsbVsBodyRule"),', "")
+        src = src.replace('("radio", "RadioRule"),', "")
         src = src.replace('("login_vs_body", "LoginVsBodyRule"),', "")
         src = src.replace('("bruteforce", "BruteforceRule"),', "")
     ns = {}
@@ -18,7 +19,7 @@ def _run(table=None):
 
 
 def test_real_registry_loads_tamper_and_usb():
-    assert [r.name for r in importlib.reload(rules).RULES] == ["tamper", "usb_vs_body", "login_vs_body", "bruteforce"]
+    assert [r.name for r in importlib.reload(rules).RULES] == ["tamper", "usb_vs_body", "radio", "login_vs_body", "bruteforce"]
     assert rules.LOAD_ERRORS == {}
 
 

@@ -121,12 +121,58 @@ def handle_mgmtsum_record(rec, emit) -> None:
         emit(_burst_event(count, 5, node, "unknown", "unknown", [], " (summary)"))
 
 
+CSF_TAGS = {"alert.deauth_flood": ["DE.CM-01", "DE.AE-02"],
+            "alert.rogue_ap": ["DE.CM-01", "DE.AE-02"]}
+ROOM_YAML = REPO_ROOT / "config" / "room.yaml"
+COOLDOWN_S = 30
+
+
+def _sensing_channel() -> int | None:
+    """Wi-Fi sensing channel from room.yaml, or None if unreadable."""
+    try:
+        doc = yaml.safe_load(Path(ROOM_YAML).read_text(encoding="utf-8")) or {}
+        ch = (doc.get("sensing") or {}).get("channel")
+        return int(ch) if ch is not None else None
+    except (OSError, yaml.YAMLError, AttributeError, TypeError, ValueError):
+        return None
+
+
 class RadioRule(Rule):
     name = "radio"
     subscribes = ("radio.deauth_burst", "radio.rogue_ap")
 
     def on_event(self, ev, st, ctx) -> None:
-        pass
+        typ = ev.get("type")
+        data = ev.get("data") or {}
+        if typ == "radio.deauth_burst":
+            if not ctx.cooldown(f"deauth:{data.get('bssid_hash')}", COOLDOWN_S):
+                return
+            ch = _sensing_channel()
+            where = f"channel {ch}" if ch is not None else "the sensing channel"
+            ctx.alert(
+                "alert.deauth_flood", severity="high", zone=None,
+                title="Deauthentication flood",
+                explanation=(f"Deauthentication flood detected on {where}: "
+                             "someone may be trying to knock devices off Wi-Fi."),
+                response="alert only", csf=CSF_TAGS["alert.deauth_flood"],
+                data=dict(data), related=[ev["id"]],
+            )
+        elif typ == "radio.rogue_ap":
+            if not ctx.cooldown(f"rogue:{data.get('bssid_hash')}", COOLDOWN_S):
+                return
+            ssid = data.get("ssid")
+            if data.get("reason") == "weaker_security":
+                expl = (f"A network named {ssid} appeared with weaker security "
+                        f"({data.get('security')}) than our own; it may be an evil twin.")
+            else:
+                expl = (f"A network named {ssid} appeared from an unknown device "
+                        f"({data.get('bssid_hash')}); it may be an evil twin of our Wi-Fi.")
+            ctx.alert(
+                "alert.rogue_ap", severity="high", zone=None,
+                title="Rogue access point", explanation=expl,
+                response="alert only", csf=CSF_TAGS["alert.rogue_ap"],
+                data=dict(data), related=[ev["id"]],
+            )
 
     def on_tick(self, now, st, ctx) -> None:
         pass
