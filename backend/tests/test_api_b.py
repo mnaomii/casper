@@ -139,6 +139,11 @@ def test_csf_fallback(client, monkeypatch):
     assert body["functions"]["DE"] == "Detect" and body["categories"] == {} and body["subcategories"] == {}
 
 
+def test_csf_coverage(client):
+    r = client.get("/api/csf/coverage")
+    assert r.status_code == 200 and r.json()["rows"] and "functions" in r.json()
+
+
 def test_radio_aps(client):
     ap = {"ssid": "Lab", "bssid_hash": "ab12", "known": True, "channel": 6}
     assert client.post("/api/radio/aps", json={"aps": [ap]}, headers=AUTH).json() == {"ok": True}

@@ -15,6 +15,7 @@ from bvl.core.preflight import run_preflight
 from bvl.core.sim import SCENARIOS, run_scenario, scenario_duration
 from bvl.core.report import build_report, render_html, render_md
 from bvl.core.security import report_auth_failure, token_ok
+from bvl.csf_coverage import as_coverage_dict
 
 try:
     from bvl import csf
@@ -263,6 +264,10 @@ def build_router(rt) -> APIRouter:
     @router.get("/api/csf")
     def csf_dict():
         return csf.as_dict() if csf is not None else CSF_FALLBACK
+
+    @router.get("/api/csf/coverage")
+    def csf_coverage():
+        return as_coverage_dict()
 
     @router.post("/api/radio/aps", dependencies=[Depends(require_token)])
     async def radio_aps(request: Request):
