@@ -2,8 +2,9 @@
 
 Usage (repo root):
     python tools/ml/build_dataset.py --empty recordings/<empty>.jsonl \\
-        --session <raw.jsonl> <labels.jsonl> [--session ...] \\
+        --session <raw.jsonl> <labels.jsonl> [<own empty.jsonl>] [--session ...] \\
         [--config config/room.yaml] [--out data/ml/dataset.npz] [--stride-s 0.1] [--settle-s 1.0]
+    python tools/ml/build_dataset.py --sim-dir recordings/sim --out data/ml/sim.npz     # simulated (ML1)
 
 Works for real recordings (``label_session.py``) and simulated ones (ML1, #367): both are
 ``{"t", "line"}`` raw files with a ``.labels.jsonl`` next to them. Every raw line goes through the
@@ -169,20 +170,43 @@ def fit_empty(empty_path, links: list[str], stride_s: float) -> EmptyBaseline:
     return EmptyBaseline.fit(names, X)
 
 
-def build(sessions: list[tuple[str, str]], empty_path: str, *, links: list[str], stride_s: float = 0.1,
+def build(sessions: list[tuple[str, ...]], empty_path: str | None, *, links: list[str], stride_s: float = 0.1,
           settle_s: float = 1.0) -> dict:
-    baseline = fit_empty(empty_path, links, stride_s)
-    cols: dict[str, list] = {k: [] for k in ("X_raw", "t", "y_presence", "y_zone", "y_count", "y_still",
+    """``sessions`` items are ``(raw, labels)`` or ``(raw, labels, empty)``.
+
+    A session with its own empty recording (the simulator writes one per session, ML1) is normalised against
+    it; the others against ``empty_path``. The stored ``baseline_*`` arrays are those of ``empty_path`` (or
+    of the last session's own empty when ``empty_path`` is None).
+    """
+    cache: dict[str, EmptyBaseline] = {}
+
+    def baseline_for(path: str) -> EmptyBaseline:
+        if path not in cache:
+            cache[path] = fit_empty(path, links, stride_s)
+        return cache[path]
+
+    main_baseline = baseline_for(empty_path) if empty_path else None
+    cols: dict[str, list] = {k: [] for k in ("X", "X_raw", "t", "y_presence", "y_zone", "y_count", "y_still",
                                              "session_id")}
     names_out: list[str] = []
-    for sid, (raw_path, labels_path) in enumerate(sessions):
+    names: list[str] = []
+    for sid, item in enumerate(sessions):
+        raw_path, labels_path = item[0], item[1]
+        own_empty = item[2] if len(item) > 2 and item[2] else None
+        if own_empty is None and main_baseline is None:
+            raise ValueError(f"no empty recording for {raw_path}: give --empty or a per-session empty")
+        baseline = baseline_for(own_empty) if own_empty else main_baseline
+        if empty_path is None:
+            main_baseline = baseline
         states = label_states(load_jsonl(labels_path))
         ts, X, names = feature_rows(load_raw(raw_path), links, stride_s=stride_s)
         names_out.append(Path(raw_path).name)
-        for t, row in zip(ts, X):
+        Z = baseline.transform(X) if len(X) else X
+        for t, row, zrow in zip(ts, X, Z):
             lab = label_at(states, float(t), settle_s)
             if lab is None:
                 continue
+            cols["X"].append(zrow)
             cols["X_raw"].append(row)
             cols["t"].append(float(t))
             cols["y_presence"].append(lab["presence"])
@@ -190,11 +214,10 @@ def build(sessions: list[tuple[str, str]], empty_path: str, *, links: list[str],
             cols["y_count"].append(lab["count"])
             cols["y_still"].append(lab["still"])
             cols["session_id"].append(sid)
-    n_feat = len(baseline.names)
-    X_raw = np.array(cols["X_raw"], dtype=np.float64).reshape(-1, n_feat)
+    n_feat = len(main_baseline.names) if main_baseline is not None else len(names)
     return {
-        "X": baseline.transform(X_raw) if len(X_raw) else X_raw,
-        "X_raw": X_raw,
+        "X": np.array(cols["X"], dtype=np.float64).reshape(-1, n_feat),
+        "X_raw": np.array(cols["X_raw"], dtype=np.float64).reshape(-1, n_feat),
         "t": np.array(cols["t"], dtype=np.float64),
         "y_presence": np.array(cols["y_presence"], dtype=np.int64),
         "y_zone": np.array(cols["y_zone"], dtype=np.int64),
@@ -202,12 +225,25 @@ def build(sessions: list[tuple[str, str]], empty_path: str, *, links: list[str],
         "y_still": np.array(cols["y_still"], dtype=np.int64),
         "session_id": np.array(cols["session_id"], dtype=np.int64),
         "session_names": np.array(names_out),
-        "feature_names": np.array(baseline.names),
+        "feature_names": np.array(main_baseline.names if main_baseline is not None else names),
         "zones": np.array(ZONES),
         "links": np.array(links),
-        "baseline_median": baseline.median,
-        "baseline_scale": baseline.scale,
+        "baseline_median": main_baseline.median if main_baseline is not None else np.zeros(n_feat),
+        "baseline_scale": main_baseline.scale if main_baseline is not None else np.ones(n_feat),
     }
+
+
+def sim_sessions(sim_dir) -> list[tuple[str, str, str]]:
+    """``(raw, labels, empty)`` for every ``sim-NNN`` session the simulator wrote (ML1)."""
+    out = []
+    for raw in sorted(Path(sim_dir).glob("sim-*.jsonl")):
+        if raw.name.endswith((".labels.jsonl", ".empty.jsonl")):
+            continue
+        stem = raw.name[: -len(".jsonl")]
+        labels, empty = raw.with_name(stem + ".labels.jsonl"), raw.with_name(stem + ".empty.jsonl")
+        if labels.exists() and empty.exists():
+            out.append((str(raw), str(labels), str(empty)))
+    return out
 
 
 def summary(data: dict) -> str:
@@ -225,14 +261,25 @@ def summary(data: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build the ML training table from labelled recordings (ML2)")
-    ap.add_argument("--empty", required=True, help="raw recording of the empty room (baseline)")
-    ap.add_argument("--session", nargs=2, action="append", required=True, metavar=("RAW", "LABELS"))
+    ap.add_argument("--empty", help="raw recording of the empty room (baseline)")
+    ap.add_argument("--session", nargs="+", action="append", default=[], metavar="RAW LABELS [EMPTY]",
+                    help="a recording and its labels, optionally its own empty recording")
+    ap.add_argument("--sim-dir", help="add every simulated session in this folder (tools/ml/simulate.py)")
     ap.add_argument("--config", default=str(ROOT / "config" / "room.yaml"))
     ap.add_argument("--out", default=str(ROOT / "data" / "ml" / "dataset.npz"))
     ap.add_argument("--stride-s", type=float, default=0.1)
     ap.add_argument("--settle-s", type=float, default=1.0)
     args = ap.parse_args(argv)
-    data = build([tuple(s) for s in args.session], args.empty, links=load_links(args.config),
+    sessions = [tuple(s) for s in args.session]
+    if any(len(s) not in (2, 3) for s in sessions):
+        ap.error("--session takes RAW LABELS [EMPTY]")
+    if args.sim_dir:
+        sessions += sim_sessions(args.sim_dir)
+    if not sessions:
+        ap.error("give --session and/or --sim-dir")
+    if not args.empty and any(len(s) == 2 for s in sessions):
+        ap.error("--empty is required for sessions without their own empty recording")
+    data = build(sessions, args.empty, links=load_links(args.config),
                  stride_s=args.stride_s, settle_s=args.settle_s)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
