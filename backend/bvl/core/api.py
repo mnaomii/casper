@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from bvl.core.config import load_yaml
 from bvl.core.engine import ENGINE_ERROR
 from bvl.core.events import make_event
+from bvl.core.preflight import run_preflight
 from bvl.core.security import report_auth_failure, token_ok
 
 try:
@@ -131,6 +132,12 @@ def build_router(rt) -> APIRouter:
     @router.post("/api/control/release", dependencies=[Depends(require_token)])
     async def control_release(request: Request):
         return await control(request, "release", {"by": "operator"})
+
+    @router.get("/api/preflight")
+    async def preflight(request: Request, test_lock: int = 0):
+        if test_lock:
+            require_token(request)  # a real lock needs the token
+        return {"checks": await run_preflight(rt, bool(test_lock))}
 
     @router.websocket("/ws/agent")
     async def ws_agent(ws: WebSocket):
