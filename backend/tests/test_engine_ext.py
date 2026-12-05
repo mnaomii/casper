@@ -4,9 +4,11 @@ import asyncio
 import logging
 from pathlib import Path
 
+import pytest
 import yaml
 
 from bvl.ingest.parser import parse_line
+from bvl.sensing.calibration import CalibrationError
 from bvl.sensing import SensingEngine
 from bvl.sensing.synth import SCENARIOS, drive, synth_lines
 
@@ -108,3 +110,69 @@ def test_c6_receiver_uses_c6_layout(tmp_path):
     eng.on_record(parse_line(c6_line), 1000.1)
     amps = eng.tracker.last_amps("0-1")
     assert amps is not None and min(amps) > 0
+
+
+def calibrate_with(engine, lines, seconds=10):
+    async def run():
+        task = asyncio.create_task(engine.calibrate_empty(seconds))
+        await asyncio.sleep(0)
+        drive(engine, lines)
+        return await task
+    return asyncio.run(run())
+
+
+def test_calibration_with_one_ext_node_silent(tmp_path, caplog):
+    eng, events = make(tmp_path)
+    lines = two_board(synth_lines([], 14, mute={1: (0.0, 99.0)}))
+    with caplog.at_level(logging.WARNING, logger="bvl.sensing"):
+        result = calibrate_with(eng, lines)
+    assert set(result["inactive_links"]) == {"0-1", "1-3"}
+    assert any("inactive" in r.getMessage() for r in caplog.records)
+    f = eng.state_fragment()
+    assert f["sensing"] == "ok"
+    assert set(f["calibration"]["inactive_links"]) == {"0-1", "1-3"}
+    cal_ev = [e for e in events if e["type"] == "sensing.calibrated"][0]
+    assert cal_ev["severity"] == "low" and cal_ev["data"]["inactive_links"]
+    eng2 = SensingEngine(room_cfg(), lambda e: None, calibration_path=tmp_path / "cal.json")
+    assert eng2.state_fragment()["sensing"] == "ok"
+
+
+def test_calibration_with_all_ext_silent_keeps_engine_running(tmp_path):
+    eng, events = make(tmp_path)
+    mute = {1: (0.0, 999.0), 2: (0.0, 999.0)}
+    result = calibrate_with(eng, two_board(synth_lines([], 14, mute=mute)))
+    assert set(result["inactive_links"]) == {"0-1", "2-3", "0-2", "1-3"}
+    assert eng.state_fragment()["sensing"] == "ok"
+    segments, duration = SCENARIOS["in"]
+    seen = []
+    orig = eng.tick
+
+    def tick(now):
+        orig(now)
+        seen.append(eng.state_fragment()["links"]["0-3"]["active"])
+
+    eng.tick = tick
+    drive(eng, two_board(synth_lines(segments, duration, start_ts=2000.0, seed=3, mute=mute)))
+    # only the door link is left: it still goes active (an IN needs inside activity on another link)
+    assert any(seen)
+    assert all(eng.state_fragment()["links"][link]["z"] == 0.0 for link in ("0-1", "2-3", "0-2", "1-3"))
+
+
+def test_calibration_with_one_ext_silent_door_and_zones_still_work(tmp_path):
+    eng, events = make(tmp_path)
+    mute = {1: (0.0, 999.0)}
+    calibrate_with(eng, two_board(synth_lines([], 14, mute=mute)))
+    segments, duration = SCENARIOS["in"]
+    drive(eng, two_board(synth_lines(segments, duration, start_ts=2000.0, seed=3, mute=mute)))
+    assert [e for e in events if e["type"] == "door.cross"]
+    assert any(e["type"].startswith("zone.") for e in events)
+
+
+def test_calibration_fails_when_door_link_silent(tmp_path):
+    eng, _ = make(tmp_path)
+    lines = [(t, ln) for t, ln in two_board(synth_lines([], 14))
+             if not ln.startswith(("CSI,0,3,", "CSI,3,0,"))]
+    with pytest.raises(CalibrationError) as exc:
+        calibrate_with(eng, lines)
+    assert exc.value.missing_links == ["0-3"]
+    assert eng.state_fragment()["sensing"] == "uncalibrated"

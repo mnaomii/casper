@@ -1,3 +1,4 @@
+import json
 import math
 
 import pytest
@@ -103,3 +104,47 @@ def test_z(tmp_path):
 def test_uncalibrated(tmp_path):
     st = CalibrationStore(tmp_path / "cal.json")
     assert not st.is_calibrated()
+
+
+OPT = ["0-1", "0-2", "1-3"]
+
+
+def test_optional_links_silent_are_inactive():
+    cal = EmptyCalibrator(LINKS, 10, optional_links=OPT)
+    cal.start(100.0)
+    _feed(cal, 100, none_links=("0-1", "1-3"))
+    out = cal.finish()
+    assert cal.inactive_links == ["0-1", "1-3"]
+    assert "0-1" not in out and "1-3" not in out and "0-3" in out
+
+
+def test_required_link_silent_still_raises_with_optionals():
+    cal = EmptyCalibrator(LINKS, 10, optional_links=OPT)
+    cal.start(100.0)
+    _feed(cal, 100, none_links=("0-3", "0-1"))
+    with pytest.raises(CalibrationError) as exc:
+        cal.finish()
+    assert exc.value.missing_links == ["0-3"]
+
+
+def test_store_inactive_round_trip_and_is_calibrated(tmp_path):
+    st = CalibrationStore(tmp_path / "c.json", links=LINKS)
+    base = {link: LinkBaseline(0.01, 0.001, 50.0, -40.0) for link in LINKS if link != "0-2"}
+    st.set_empty(base, 1.0, 10, ["0-2"])
+    assert st.is_calibrated()
+    assert st.z("0-2", 0.5) is None
+    st.save()
+    st2 = CalibrationStore(tmp_path / "c.json", links=LINKS)
+    assert st2.load() and st2.inactive_links == ["0-2"] and st2.is_calibrated()
+
+
+def test_old_file_without_inactive_links_loads(tmp_path):
+    st = CalibrationStore(tmp_path / "c.json", links=LINKS)
+    st.set_empty({link: LinkBaseline(0.01, 0.001, None, None) for link in LINKS}, 1.0, 10)
+    st.save()
+    p = tmp_path / "c.json"
+    d = json.loads(p.read_text())
+    d.pop("inactive_links")
+    p.write_text(json.dumps(d))
+    st2 = CalibrationStore(p, links=LINKS)
+    assert st2.load() and st2.inactive_links == [] and st2.is_calibrated()

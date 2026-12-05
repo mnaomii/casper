@@ -61,7 +61,7 @@ def test_fresh_engine(tmp_path):
     assert not any(n["online"] for n in f["nodes"].values())
     assert f["occupancy"] == 0
     assert set(f["zones"]) == {"door", "desk", "workbench", "rack"}
-    assert set(f["calibration"]) == {"empty_at", "zones", "baseline", "templates"}
+    assert set(f["calibration"]) == {"empty_at", "inactive_links", "zones", "baseline", "templates"}
     assert set(f["links"]["0-1"]) == {"z", "active", "rate_hz", "rssi"}
     assert set(f["nodes"]["0"]) == {"online", "last_seen", "chip", "fw", "rx_rate", "port", "channel", "kind"}
 
