@@ -1,5 +1,5 @@
 import {store, onEvent} from "./store.js";
-import {hhmmss, isLogEvent, logSays, roomSays, checkMark} from "./logic.js";
+import {hhmmss, isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "./logic.js";
 
 const MAX_ROWS = 300;
 const $ = (s) => document.querySelector(s);
@@ -27,17 +27,19 @@ export function initLogsVsBody() {
   const render = () => {
     const evs = store.events;
     const rows = [];
+    const evidence = buildEvidenceMap(evs);
     for (let i = evs.length - 1; i >= 0 && rows.length < MAX_ROWS; i--) {
       const ev = evs[i];
       if (!isLogEvent(ev)) continue;
       if (sel.value && ev.host !== sel.value) continue;
-      const c = checkMark(ev, new Map(), evs);
+      const c = checkMark(ev, evidence, evs);
       if (onlySus && c.kind !== "bad") continue;
       const tr = el("tr", `lvb-row check-${c.kind}`);
       tr.dataset.eventId = ev.id;
       tr.dataset.host = ev.host || "";
       tr.append(el("td", "lvb-time", hhmmss(ev.ts)), el("td", "lvb-log", logSays(ev)),
         el("td", "lvb-room", roomSays(ev, evs)), el("td", "lvb-check", c.label ? `${c.mark} ${c.label}` : c.mark));
+      if (c.kind === "bad") { tr.dataset.alertId = c.alertId; tr.dataset.alertType = c.alertType; }
       rows.push(tr);
     }
     body.replaceChildren(...rows);

@@ -40,8 +40,17 @@ export function roomSays(ev, events = []) {
   if (bc.zone == null) return "No zone bound";
   return bc.body === true ? `${zoneName(bc.zone)}: person` : bc.body === false ? `${zoneName(bc.zone)}: EMPTY` : "—";
 }
+export function buildEvidenceMap(events) {
+  const m = new Map();
+  for (const e of events) {
+    if (typeof e.type === "string" && e.type.startsWith("alert.")) for (const id of e.related || []) m.set(id, {alertId: e.id, alertType: e.type});
+  }
+  return m;
+}
 export function checkMark(ev, evidence = new Map(), events = []) {
   const bc = ev.data?.body_check;
+  const bad = evidence.get(ev.id);
+  if (bad) return {kind: "bad", mark: "✗", label: bad.alertType.replace(/^alert\./, ""), ...bad};
   if (bc && bc.sensing !== "ok") return {kind: "warn", mark: "⚠", label: "can't verify"};
   if (bc?.body === true || (ev.type === "badge.swipe" && doorCrossings(ev, events) === 1)) return {kind: "ok", mark: "✓", label: "verified"};
   return {kind: "na", mark: "—", label: ""};
