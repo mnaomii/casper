@@ -166,3 +166,116 @@ def test_login_rule_is_registered():
     import bvl.rules as rules
     assert ("login_vs_body", "LoginVsBodyRule") in rules._RULE_TABLE
     assert "login_vs_body" not in rules.LOAD_ERRORS
+
+
+# --- BruteforceRule ---
+from bvl.rules.bruteforce import BruteforceRule  # noqa: E402
+
+BF_IP = "192.168.43.23"
+
+
+def _fail(ctx, rule, at, ip=BF_IP, user="ana", ok=False):
+    return ctx.feed(rule, FakeState(), "auth.attempt", at=at,
+                    data={"user": user, "source_ip": ip, "password_ok": ok, "kind": "web"})
+
+
+def test_bruteforce_fifth_failure_alerts():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for t in range(4):
+        _fail(ctx, rule, t)
+    assert ctx.alerts == []
+    _fail(ctx, rule, 4)
+    assert len(ctx.alerts) == 1
+    a = ctx.alerts[0]
+    assert a["type"] == "alert.bruteforce" and a["severity"] == "high"
+    assert a["data"]["csf"] == ["PR.AA-03", "DE.CM-01", "DE.AE-02"]
+    assert a["data"]["explanation"] == ("5 wrong passwords for ana from 192.168.43.23 within 60 s. "
+                                        "Looks like an automated guessing attack: source blocked for 5 min.")
+    assert a["data"]["response"] == "source IP blocked for 5 min"
+    assert a["title"] == "Brute force from 192.168.43.23 against ana"
+    assert a["host"] is None
+    assert len(a["related"]) == 5
+    assert a["data"]["source_ip"] == BF_IP and a["data"]["failures"] == 5
+
+
+def test_bruteforce_correct_passwords_never_count():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for t in range(10):
+        _fail(ctx, rule, t, ok=True)
+    assert ctx.alerts == []
+    assert ctx.auth_check(rule, FakeState(), {"source_ip": BF_IP}) is None
+
+
+def test_bruteforce_missing_password_ok_ignored():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for t in range(6):
+        ctx.feed(rule, FakeState(), "auth.attempt", at=t, data={"user": "ana", "source_ip": BF_IP})
+    assert ctx.alerts == []
+
+
+def test_bruteforce_window_slides():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for t in (0, 20, 40, 70, 90, 110):
+        _fail(ctx, rule, t)
+    assert ctx.alerts == []
+
+
+def test_bruteforce_auth_check_denies_blocked_ip():
+    rule, ctx, st = BruteforceRule(), FakeCtx(), FakeState()
+    for t in range(5):
+        _fail(ctx, rule, t)
+    dec = ctx.auth_check(rule, st, {"user": "ana", "source_ip": BF_IP}, at=10)
+    assert dec is not None and dec.decision == "deny" and BF_IP in dec.reason
+    assert ctx.auth_check(rule, st, {"user": "ana", "source_ip": "192.168.43.99"}, at=10) is None
+    assert ctx.auth_check(rule, st, {"user": "ana", "source_ip": BF_IP}, at=4 + 301) is None
+    assert BF_IP not in rule._blocked
+
+
+def test_bruteforce_cooldown_one_alert():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for i in range(7):
+        _fail(ctx, rule, i * 1.4)
+    assert len(ctx.alerts) == 1
+
+
+def test_bruteforce_ips_counted_separately():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for t in range(4):
+        _fail(ctx, rule, t, ip="192.168.43.23")
+        _fail(ctx, rule, t + 0.5, ip="192.168.43.24")
+    assert ctx.alerts == []
+    _fail(ctx, rule, 5, ip="192.168.43.24")
+    assert len(ctx.alerts) == 1 and ctx.alerts[0]["data"]["source_ip"] == "192.168.43.24"
+
+
+@pytest.mark.parametrize("ip", ["", None, "local"])
+def test_bruteforce_empty_or_local_ip_ignored(ip):
+    rule, ctx = BruteforceRule(), FakeCtx()
+    for t in range(6):
+        _fail(ctx, rule, t, ip=ip)
+    assert ctx.alerts == [] and rule._fails == {}
+
+
+def test_bruteforce_custom_config():
+    rule = BruteforceRule()
+    ctx = FakeCtx({"bruteforce": {"max_failures": 3, "window_s": 10, "block_s": 120}})
+    for t in range(3):
+        _fail(ctx, rule, t)
+    assert len(ctx.alerts) == 1
+    assert "source blocked for 2 min" in ctx.alerts[0]["data"]["explanation"]
+    assert "within 10 s" in ctx.alerts[0]["data"]["explanation"]
+
+
+def test_bruteforce_odd_block_seconds_text():
+    rule = BruteforceRule()
+    ctx = FakeCtx({"bruteforce": {"max_failures": 2, "window_s": 10, "block_s": 90}})
+    for t in range(2):
+        _fail(ctx, rule, t)
+    assert ctx.alerts[0]["data"]["explanation"].endswith("source blocked for 90 s.")
+
+
+def test_bruteforce_old_failures_pruned():
+    rule, ctx = BruteforceRule(), FakeCtx()
+    _fail(ctx, rule, 0, ip="192.168.43.50")
+    _fail(ctx, rule, 100, ip="192.168.43.51")
+    assert "192.168.43.50" not in rule._fails
