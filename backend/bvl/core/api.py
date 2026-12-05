@@ -63,6 +63,11 @@ class ApsReq(_Body):
     aps: list[dict]
 
 
+class ModeReq(_Body):
+    mode: Literal["live", "replay", "sim"]
+    file: str | None = None
+
+
 async def parse(request: Request, model: type[_Body]) -> _Body:
     """Validate a JSON body after the token check (a dependency), so unauthenticated callers always get 401."""
     try:
@@ -245,6 +250,29 @@ def build_router(rt) -> APIRouter:
     async def radio_aps(request: Request):
         rt.state.radio["aps"] = (await parse(request, ApsReq)).aps  # snapshot()["radio"] serves it
         return {"ok": True}
+
+    mode_lock = asyncio.Lock()  # one switch at a time: never two sources feeding the bus
+
+    @router.post("/api/control/mode", dependencies=[Depends(require_token)])
+    async def control_mode(request: Request):
+        body = await parse(request, ModeReq)
+        file = None
+        if body.mode == "replay":
+            if not body.file:
+                raise HTTPException(422, "file required for replay")
+            recordings = (rt.root / "recordings").resolve()
+            path = (rt.root / body.file).resolve()  # absolute input replaces rt.root; .. and symlinks are resolved
+            if not path.is_relative_to(recordings) or not path.is_file():
+                raise HTTPException(422, "file must be an existing recording inside recordings/")
+            file = str(path)
+        async with mode_lock:
+            await rt.ingest.set_mode(body.mode, file)
+            rt.state.set_mode(body.mode)
+            if body.mode == "sim":
+                rt.state.reset_sim()
+            rt.bus.publish(make_event("system.mode", source="operator", title=f"Mode: {body.mode.upper()}",
+                                      data={"mode": body.mode}, clock=rt.clock))
+        return {"mode": body.mode}
 
     if rt.sensing is None:
         log.warning("no sensing engine: /ws/sensing disabled")
