@@ -1,6 +1,8 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes} from "./logic.js";
+import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
+  proofLines, verdictLabel} from "./logic.js";
+import {onShownAlert} from "./alertcard.js";
 
 // Accuracy gate (#337): set false if the recorded median error of the estimate is above ~0.75 m.
 const SHOW_ESTIMATE = true;
@@ -16,7 +18,7 @@ function s(tag, attrs = {}, text) {
 
 function build(svg, cfg) {
   const side = cfg.room?.side_m || 3;
-  svg.setAttribute("viewBox", "0 0 460 460");
+  svg.setAttribute("viewBox", "0 0 460 480"); // the bottom band holds the shown alert's proof caption
   svg.replaceChildren();
   const hatch = s("pattern", {id: "hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"});
   hatch.append(s("rect", {width: 8, height: 8, fill: "rgba(230,232,235,.06)"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#8b919a", "stroke-width": 2}));
@@ -40,7 +42,11 @@ function build(svg, cfg) {
     const [a, b] = l.split("-").map((n) => toPx(cfg.nodes[n].pos, side));
     svg.append(s("line", {id: `link-${l}`, x1: a[0], y1: a[1], x2: b[0], y2: b[1], "data-state": "none", "stroke-width": 2}));
   }
+  svg.append(s("polygon", {id: "zone-focus", display: "none"}));
   svg.append(...labels);
+  const proof = s("text", {id: "alert-proof", x: 230, y: 434, "text-anchor": "middle", display: "none"});
+  proof.append(s("tspan", {class: "proof-head", x: 230}), s("tspan", {class: "proof-body", x: 230, dy: 22}));
+  svg.append(proof);
   const est = s("g", {id: "motion-est", display: "none"});
   est.append(s("circle", {id: "motion-est-ring", r: 30}), s("circle", {class: "est-dot", r: 7}),
     s("text", {class: "est-label", y: 26, "text-anchor": "middle"}, "estimated"));
@@ -49,7 +55,7 @@ function build(svg, cfg) {
     "Sensing blinded: the room view can't be trusted"));
   const [dy1, dy2] = [toPx([0, side / 3], side)[1], toPx([0, (2 * side) / 3], side)[1]];
   svg.append(s("line", {id: "door-marker", x1: 80, y1: dy1, x2: 80, y2: dy2, stroke: "#ffffff", "stroke-width": 8}),
-    s("text", {class: "door-label", x: 70, y: (dy1 + dy2) / 2, "text-anchor": "end"}, "DOOR"));
+    s("text", {class: "door-label", x: 70, y: dy1 + 10, "text-anchor": "end"}, "DOOR")); // above the IN/OUT arrow
   for (const [n, nd] of Object.entries(cfg.nodes)) {
     const [x, y] = toPx(nd.pos, side);
     svg.append(s("circle", {id: `node-${n}`, cx: x, cy: y, r: 14, "data-status": "unknown"}),
@@ -67,7 +73,8 @@ function draw(cfg) {
     const z = st.zones?.[id], p = $(`#zone-${id}`), glow = zoneGlow(z, now);
     p.dataset.fill = zoneFill(z);
     p.dataset.alert = alerts[id] ?? "";
-    p.style.fillOpacity = alerts[id] ? 0.35 + 0.3 * glow : p.dataset.fill === "presumed" ? 1 : 0.03 + 0.3 * glow;
+    // an alert zone is told by its coloured outline; a light tint keeps the presence glow readable underneath
+    p.style.fillOpacity = alerts[id] ? 0.12 + 0.2 * glow : p.dataset.fill === "presumed" ? 1 : 0.03 + 0.3 * glow;
   }
   const hasNodes = Object.keys(st.nodes || {}).length > 0;
   const blinded = st.sensing === "blinded", blind = blinded ? blindedNodes(store.events) : new Set();
@@ -89,11 +96,35 @@ function draw(cfg) {
     est.style.transform = `translate(${x}px, ${y}px)`;
     $("#motion-est-ring").setAttribute("r", Math.max(c.spread, 0.3) * (300 / side));
   }
+  drawFocus(cfg);
   const host = "DESK-01";
   const look = agentLook(st.agents?.[host]);
   $("#laptop-desk01").dataset.agent = look.status;
   $("#laptop-lock-overlay").setAttribute("display", look.locked ? "inline" : "none");
   $("#laptop-isolated-overlay").setAttribute("display", look.isolated ? "inline" : "none");
+}
+
+// B2.21: outline the shown alert's zone, light the door if the proof came through it, and caption the proof.
+let shown = null;
+function drawFocus(cfg) {
+  const svg = $("#floor-map"), a = shown, z = a?.zone ? cfg.zones[a.zone] : null;
+  const focus = $("#zone-focus"), proof = $("#alert-proof"), door = $("#door-marker");
+  if (!focus) return;
+  const lines = a ? proofLines(a, store.events, store.byId) : [];
+  const viaDoor = (a?.related || []).some((id) => ["badge.swipe", "door.cross"].includes(store.byId.get(id)?.type));
+  door.dataset.alert = a && viaDoor ? a.severity : "";
+  focus.setAttribute("display", z ? "inline" : "none");
+  if (z) {
+    focus.setAttribute("points", polygonPoints(z.polygon, cfg.room?.side_m || 3));
+    focus.dataset.sev = a.severity;
+  }
+  proof.setAttribute("display", a ? "inline" : "none");
+  proof.dataset.sev = a?.severity ?? "";
+  const head = a ? `${verdictLabel(a.type)}${z ? ` · ${z.label || a.zone}` : ""}` : "";
+  proof.firstChild.textContent = head;
+  proof.lastChild.textContent = lines.join(" · ");
+  const label = a ? `Room map. Shown alert: ${a.title}. ${lines.join(", ")}` : "Room map: zones, sensor links and nodes";
+  if (svg.getAttribute("aria-label") !== label) svg.setAttribute("aria-label", label);
 }
 
 export async function initMap() {
@@ -103,5 +134,6 @@ export async function initMap() {
   build($("#floor-map"), cfg);
   $("#legend-est").hidden = !SHOW_ESTIMATE;
   onState(() => draw(cfg));
+  onShownAlert((a) => { shown = a; drawFocus(cfg); });
   draw(cfg);
 }

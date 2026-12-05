@@ -190,6 +190,11 @@ test("responseOutcome: plan, waiting, done, failed", () => {
   assert.match(responseOutcome(lockAlert, [locked]).text, /^Response: Locked DESK-01 \(/);
   assert.equal(responseOutcome(lockAlert, [{...locked, ts: 500}]).kind, "pending"); // a later manual lock is not this alert's
   assert.equal(responseOutcome(lockAlert, [{...locked, data: {ok: false}}]).kind, "failed");
+  // the next alert on the same host owns the results after it; repeats collapse
+  const usb = {id: "u", type: "alert.usb_intrusion", host: "DESK-01", ts: 111};
+  const f2 = responseOutcome(lockAlert, [lockAlert, failed, {...failed, ts: 101}, usb, {...failed, ts: 111}]);
+  assert.match(f2.text, /^Response: Lock failed on DESK-01: agent not connected \(/);
+  assert.equal(f2.text.split("Lock failed").length, 2);
   assert.equal(commandResults([failed, {type: "response.ack", host: "DESK-01", ts: 100}], "DESK-01").length, 1);
 });
 test("deskLine: agent state and last command result", () => {
@@ -220,4 +225,20 @@ test("acknowledged verdicts are marked", () => {
   assert.equal(c.kind, "bad");
   assert.equal(c.acked, true);
   assert.equal(c.label, "Tailgate · acked");
+});
+
+import {openAlerts, proofLines} from "../js/logic.js";
+test("openAlerts: unacknowledged, worst then newest first", () => {
+  const evs = [{id: "m", type: "alert.linger", severity: "medium", ts: 5}, {id: "h1", type: "alert.tailgate", severity: "high", ts: 1},
+    {id: "h2", type: "alert.ghost", severity: "high", ts: 2}, {id: "x", type: "door.cross", ts: 3}, {id: "k", type: "response.ack", related: ["h2"]}];
+  assert.deepEqual(openAlerts(evs).map((e) => e.id), ["h1", "m"]);
+});
+test("proofLines: log and room sides of the evidence, door crossings counted", () => {
+  const sw = {id: "sw", type: "badge.swipe", layer: "physical", ts: 100, data: {holder: "Ana", authorized: true}};
+  const c1 = {id: "c1", type: "door.cross", ts: 101, data: {direction: "in"}}, c2 = {...c1, id: "c2", ts: 103};
+  const evs = [sw, c1, c2], byId = new Map(evs.map((e) => [e.id, e]));
+  assert.deepEqual(proofLines({related: ["sw", "c1", "c2"]}, evs, byId), ["Badge: Ana (authorized)", "2 in at door"]);
+  assert.deepEqual(proofLines({related: ["c1"]}, evs, byId), ["1 door crossing"]);
+  const att = {id: "at", type: "auth.attempt", layer: "digital", ts: 1, data: {user: "ana", source_ip: "1.2.3.23", body_check: {zone: "desk", body: false, sensing: "ok"}}};
+  assert.deepEqual(proofLines({related: ["at", "gone"]}, [att], new Map([["at", att]])), ["Login attempt ana from .23", "Desk: EMPTY"]);
 });

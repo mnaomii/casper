@@ -59,6 +59,7 @@
       </section>
       <aside id="incident-col">
         <div id="alert-card"><h2 id="alert-title">No active alert</h2></div>
+        <section id="alert-queue" aria-labelledby="queue-heading" hidden><h3 id="queue-heading"></h3><ul></ul></section>
         <section id="desk-card" class="card" aria-label="DESK-01">
           <span class="mono">DESK-01</span>
           <span id="desk-status"></span>
@@ -108,6 +109,7 @@
   </section>
 </main>
 <div id="toast" role="status"></div>
+<div id="alert-announcer" class="sr-only" aria-live="polite"></div>
 <div id="dev-panel" hidden></div>
 </body>
 </html>
