@@ -99,6 +99,9 @@ def handle_badge_record(rec, emit) -> None:
     })
 
 
+LINGER_COOLDOWN_S = 60
+
+
 class BadgeVsBodyRule(Rule):
     name = "badge_vs_body"
     subscribes = ("badge.swipe", "door.cross", "zone.enter")
@@ -108,6 +111,8 @@ class BadgeVsBodyRule(Rule):
         self._zone_pending: dict | None = None  # zone-ghost candidate waiting for its door event: {id, ts}
         self._zone_ghost_ts: float | None = None  # ts of the last ghost raised via zone
         self._ledger_gen: int | None = None
+        self._rack_since: float | None = None  # when a body was first seen in the rack zone
+        self._rack_enter_id: str | None = None  # id of the last rack zone.enter event
 
     def _ledger(self, st) -> BadgeLedger:
         ledger = st.extras.setdefault("badge_ledger", BadgeLedger())  # R5
@@ -115,15 +120,31 @@ class BadgeVsBodyRule(Rule):
         if gen != self._ledger_gen:  # ledger was reset (sim scenario start): forget old entries
             self._ledger_gen = gen
             self._swipe = self._zone_pending = self._zone_ghost_ts = None
+            self._rack_since = self._rack_enter_id = None
         return ledger
 
     @staticmethod
     def _cfg(ctx) -> dict:
         c = ctx.config("badge_vs_body")
         return {"badge_window_s": c.get("badge_window_s", 10), "tailgate_window_s": c.get("tailgate_window_s", 8),
-                "order_grace_s": c.get("order_grace_s", 2.0), "cooldown_s": c.get("cooldown_s", 15)}
+                "order_grace_s": c.get("order_grace_s", 2.0), "cooldown_s": c.get("cooldown_s", 15),
+                "linger_s": c.get("linger_s", 45), "after_hours": c.get("after_hours", False)}
 
     def on_event(self, ev, st, ctx) -> None:
+        self._on_event(ev, st, ctx)
+        if ev["type"] in ("badge.swipe",):
+            return
+        cfg = self._cfg(ctx)
+        data = ev.get("data") or {}
+        trigger = ev["type"] == "zone.enter" or (ev["type"] == "door.cross" and data.get("direction") == "in")
+        if trigger and (st.armed or cfg["after_hours"]) and ctx.cooldown("after_hours", cfg["cooldown_s"]):
+            ctx.alert("alert.after_hours", severity="high", zone=ev.get("zone"),
+                      title="Movement while alarm armed",
+                      explanation="Movement in the lab while the alarm is armed.",
+                      response="alert only", csf=CSF_TAGS["alert.after_hours"],
+                      data={"trigger": ev["type"]}, related=[ev["id"]])
+
+    def _on_event(self, ev, st, ctx) -> None:
         ledger = self._ledger(st)
         cfg = self._cfg(ctx)
         t = ev["ts"]
@@ -156,6 +177,8 @@ class BadgeVsBodyRule(Rule):
             elif direction == "in":
                 self._door_in(ev, t, data, ledger, cfg, ctx)
         elif ev["type"] == "zone.enter":
+            if ev.get("zone") == "rack":
+                self._rack_enter_id = ev["id"]
             window = cfg["badge_window_s"]
             if (self._zone_pending is None and st.occupancy == 0 and not ledger.inside()
                     and not (self._swipe and t - self._swipe["ts"] <= window)
@@ -213,3 +236,28 @@ class BadgeVsBodyRule(Rule):
             self._zone_ghost_ts = pending["ts"]
             ledger.add("unknown")
             self._ghost(ctx, self._cfg(ctx), pending["id"], "zone")
+
+        if st.body_in("rack"):
+            if self._rack_since is None:
+                self._rack_since = now
+            elif (now - self._rack_since > self._cfg(ctx)["linger_s"]
+                  and "rack" not in self._holder_zones(self._swipe["holder"] if self._swipe else None)
+                  and ctx.cooldown("linger", LINGER_COOLDOWN_S)):
+                since = self._rack_since
+                related = [i for i in (self._swipe and self._swipe["id"], self._rack_enter_id) if i]
+                ctx.alert("alert.linger", severity="medium", zone="rack",
+                          title="Lingering in restricted rack zone",
+                          explanation=f"Person in the restricted rack zone for {int(now - since)} s without rack access.",
+                          response="alert only", csf=CSF_TAGS["alert.linger"],
+                          data={"seconds": int(now - since)}, related=related)
+        else:
+            self._rack_since = None
+            self._rack_enter_id = None
+
+    def _holder_zones(self, holder: str | None) -> list[str]:
+        if holder is None:
+            return []
+        for entry in load_badges().values():
+            if entry["holder"] == holder:
+                return entry["zones"]
+        return []
