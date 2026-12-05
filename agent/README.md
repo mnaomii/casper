@@ -55,7 +55,7 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 
 | Command | Args | Card | What it does |
 |---|---|---|---|
-| (none yet) | | | commands are added by later cards |
+| `lock` | none | C1.2 | `LockWorkStation()`; locks the Windows session (scenarios 3, 4). Sets `last_lock_cmd_ts` on success |
 
 ## Events
 

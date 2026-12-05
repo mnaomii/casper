@@ -26,6 +26,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:  # agent modules are flat top-level modules (`import actions`)
     sys.path.insert(0, str(_HERE))
 
+import actions  # noqa: E402
 import websockets  # noqa: E402
 import yaml  # noqa: E402
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidURI  # noqa: E402
@@ -319,6 +320,14 @@ class DeskAgent:
 def build_agent(cfg: dict, token: str) -> DeskAgent:
     """Create the agent and register built-in commands/tickers (later cards add one line each)."""
     agent = DeskAgent(cfg, token)
+
+    def cmd_lock(args: dict) -> tuple[bool, str]:
+        ok, detail = actions.lock_workstation()
+        if ok:
+            agent.last_lock_cmd_ts = time.time()
+        return ok, detail
+
+    agent.register_command("lock", cmd_lock)
     return agent
 
 
