@@ -1,12 +1,12 @@
-# Body-vs-Logs
+# Casper
 
 Cross-checks what the logs say against who is physically in the room.
 
-![Body-vs-Logs dashboard: a tailgating alert, one badge swipe but two people through the door](docs/img/dashboard.png)
+![Casper dashboard: a tailgating alert, one badge swipe but two people through the door](docs/img/dashboard.png)
 
 ## What it is
 
-Access logs record what credentials did, not whether anyone was physically there. Body-vs-Logs adds that missing fact.
+Access logs record what credentials did, not whether anyone was physically there. Casper adds that missing fact.
 
 The sensing layer is designed for four ESP32 nodes at the corners of a room, each one broadcasting ESP-NOW packets that the other three receive. A body moving through the room distorts the Wi-Fi CSI (channel state information) of the packets between nodes, which gives zone presence and door crossings without cameras. A FastAPI backend cross-checks that physical picture against digital and radio events: badge swipes, portal logins, USB insertions, uploads, deauth frames and rogue access points. When the room and the logs disagree, it raises an alert or acts: denies the login, locks the desk PC, suspends the process, isolates the host.
 
