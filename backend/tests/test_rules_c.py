@@ -318,6 +318,17 @@ def test_exfil_empty_desk_remote_malware(bindings):
     assert a["data"]["bytes_total"] == 52428800 and a["data"]["remote_port"] == 9000
 
 
+def test_exfil_alert_before_commands(bindings):
+    """Timeline order (C3.5): alert.exfiltration, then suspend, then isolate."""
+    rule, ctx = ExfilRule(bindings), FakeCtx()
+    order = []
+    alert, command = ctx.alert, ctx.command
+    ctx.alert = lambda type, **kw: (order.append(type), alert(type, **kw))[1]
+    ctx.command = lambda host, cmd, *a, **kw: (order.append(cmd), command(host, cmd, *a, **kw))[1]
+    _spike(ctx, rule, FakeState())
+    assert order == ["alert.exfiltration", "suspend", "isolate"]
+
+
 def test_exfil_allowlisted_ignored(bindings):
     rule, ctx = ExfilRule(bindings), FakeCtx()
     _spike(ctx, rule, FakeState(), allowlisted=True)
