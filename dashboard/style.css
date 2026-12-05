@@ -100,3 +100,10 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 16px;min-he
 #floor-map circle[data-status=unknown]{fill:#7f8c8d}
 #occupancy{font-size:32px;font-weight:700}
 #occupancy::before{content:"Occupancy: ";font-weight:400;font-size:18px}
+#door-arrow path{fill:none;stroke:#f1c40f;stroke-width:4}
+#door-arrow text{fill:#f1c40f;font-weight:700;font-size:16px}
+#door-arrow[data-direction=out]{transform-box:fill-box}
+#door-arrow[data-direction=out] path{transform:scaleX(-1)}
+#occupancy.pulse{animation:occ-pulse .5s ease-in-out 3}
+@keyframes occ-pulse{50%{transform:scale(1.25);color:#f1c40f}}
+@media (prefers-reduced-motion:reduce){#occupancy.pulse{animation:none;color:#f1c40f}}

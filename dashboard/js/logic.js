@@ -78,3 +78,5 @@ export const polygonPoints = (poly, sideM) => poly.map((p) => toPx(p, sideM).joi
 export const linkState = (l) => (!l || l.z == null ? "none" : l.z < 3 ? "ok" : l.z < 5 ? "warn" : "hot");
 export const zoneFill = (z) => (z?.occupied ? "occupied" : z?.presumed ? "presumed" : "empty");
 export const agentLook = (a) => ({locked: !!a?.locked, isolated: !!a?.isolated, status: a ? agentStatus(a) : "disconnected"});
+
+export const isFreshDoorEvent = (ev, nowSec) => ev.type === "door.cross" && nowSec - ev.ts <= 5;

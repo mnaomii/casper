@@ -93,3 +93,10 @@ test("map helpers", () => {
   assert.equal(zoneFill(undefined), "empty");
   assert.deepEqual(agentLook({connected: true, locked: true}), {locked: true, isolated: false, status: "locked"});
 });
+
+import {isFreshDoorEvent} from "../js/logic.js";
+test("isFreshDoorEvent", () => {
+  assert.equal(isFreshDoorEvent({type: "door.cross", ts: 100}, 104), true);
+  assert.equal(isFreshDoorEvent({type: "door.cross", ts: 100}, 106), false);
+  assert.equal(isFreshDoorEvent({type: "zone.enter", ts: 100}, 100), false);
+});
