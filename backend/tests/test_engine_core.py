@@ -7,6 +7,7 @@ import yaml
 from bvl.sensing import SensingEngine
 from bvl.sensing.calibration import CalibrationError
 from bvl.sensing.synth import Segment, drive, synth_lines
+from four_boards import four_boards
 
 ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
 FRAGMENT_KEYS = {"sensing", "occupancy", "zones", "links", "nodes", "calibration"}
@@ -14,7 +15,7 @@ FRAGMENT_KEYS = {"sensing", "occupancy", "zones", "links", "nodes", "calibration
 
 def room_cfg():
     with ROOM.open(encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
+        return four_boards(yaml.safe_load(fh))
 
 
 def make(tmp_path, events=None):
@@ -62,7 +63,7 @@ def test_fresh_engine(tmp_path):
     assert set(f["zones"]) == {"door", "desk", "workbench", "rack"}
     assert set(f["calibration"]) == {"empty_at", "zones", "baseline", "templates"}
     assert set(f["links"]["0-1"]) == {"z", "active", "rate_hz", "rssi"}
-    assert set(f["nodes"]["0"]) == {"online", "last_seen", "chip", "fw", "rx_rate", "port", "channel"}
+    assert set(f["nodes"]["0"]) == {"online", "last_seen", "chip", "fw", "rx_rate", "port", "channel", "kind"}
 
 
 def test_live_nodes_and_rates(tmp_path):

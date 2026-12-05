@@ -46,7 +46,7 @@ def test_first_word_invalid():
 
 def test_rejects():
     assert decode_csi("00" * 100) is None
-    assert decode_csi(_hex_with({}), chip="esp32c6") is None
+    assert decode_csi(_hex_with({}), chip="esp32c5") is None
     assert decode_csi("zz") is None
     assert decode_csi("abc") is None
 

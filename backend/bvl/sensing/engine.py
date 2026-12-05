@@ -52,7 +52,12 @@ class SensingEngine:
         room_cfg = room_cfg or {}
         self.emit = emit
         self.links: list[str] = list(room_cfg.get("links") or DEFAULT_LINKS)
-        self.node_ids: list[int] = sorted(int(n) for n in (room_cfg.get("nodes") or {0: {}, 1: {}, 2: {}, 3: {}}))
+        nodes_cfg = room_cfg.get("nodes") or {0: {}, 1: {}, 2: {}, 3: {}}
+        self.node_ids: list[int] = sorted(int(n) for n in nodes_cfg)
+        # A1.14: `kind: ext` = a phone / laptop seen only as a CSI source (ext slot), not an ESP32 with a port
+        self.node_kind: dict[int, str] = {
+            int(n): ("ext" if str((c or {}).get("kind", "esp32")) == "ext" else "esp32") for n, c in nodes_cfg.items()
+        }
         self.zone_ids: list[str] = list(room_cfg.get("zones") or DEFAULT_ZONES)
         self.cfg: dict = {**SENSING_DEFAULTS, **(room_cfg.get("sensing") or {})}
 
@@ -104,11 +109,15 @@ class SensingEngine:
         if isinstance(rec, CsiRecord):
             if rec.src < 0:
                 return
-            amps = decode_csi(rec.hex, rec.first_word_invalid)
+            rx = self._nodes.get(rec.node)
+            chip = (rx or {}).get("chip") or "esp32"   # from the receiver's HB; classic layout until the first HB
+            amps = decode_csi(rec.hex, rec.first_word_invalid, chip=chip)
             if amps is None:
                 return
             self.tracker.add(rec.src, rec.node, recv_ts, amps, rec.rssi)
             self._seen(rec.node, recv_ts)
+            if self.node_kind.get(rec.src) == "ext":
+                self._seen(rec.src, recv_ts)      # an ext transmitter only shows up as a CSI source
         elif isinstance(rec, HbRecord):
             node = self._seen(rec.node, recv_ts)
             if node is not None:
@@ -314,10 +323,17 @@ class SensingEngine:
         for n, info in self._nodes.items():
             last = info["last_seen"]
             online = last is not None and self._now is not None and self._now - last <= online_s
+            kind = self.node_kind.get(n, "esp32")
             nodes[str(n)] = {
-                "online": bool(online), "last_seen": last, "chip": info["chip"], "fw": info["fw"],
+                "online": bool(online),
+                # ext nodes publish no last_seen: the tamper rule's silent check (last_seen based) is for ESP32s
+                # only; a phone or laptop that pauses its traffic is not a blinded sensor (A1.14).
+                "last_seen": last if kind == "esp32" else None,
+                "chip": info["chip"] if kind == "esp32" else None,
+                "fw": info["fw"] if kind == "esp32" else None,
                 "rx_rate": round(float(self._rx_rate.get(n, 0.0)), 1), "port": info["port"],
-                "channel": info["channel"],
+                "channel": info["channel"] if kind == "esp32" else None,
+                "kind": kind,
             }
         calibration = {
             "empty_at": self.store.empty_at,

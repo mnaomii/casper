@@ -90,6 +90,7 @@ Read from `espressif/esp-csi` `examples/get-started/csi_send` and `csi_recv` (ma
   - `csi_recv` reads the ESP-NOW body at `info->payload + 15`. Our firmware uses this to accept CSI only from our probes (`"BVL1"` magic), which also filters out relay frames in A1.11.
   - On HE chips (C5/C6/C61, `CONFIG_SOC_WIFI_HE_SUPPORT`) `rx_ctrl` has no `sig_mode`, `mcs` or `cwb`: our `CSI` line prints 0 for them.
 - **Extras in the examples we do not copy:** `esp_wifi_set_mac` to a fixed MAC, ESP-NOW PMK, and the gain control component `esp_csi_gain_ctrl` (S3/C3/C5/C6) used to compensate amplitudes. Gain compensation may matter for amplitude stability: revisit if the z-scores are noisy on S3/C-series boards.
+- **ESP32-C6 buffer layout (measured, card A1.14):** one LTF, 64 positions in ascending subcarrier order, -32..+31 (DC at position 32), not the classic 0..31, -32..-1. Average |h| per position over 400 frames each: legacy frames (laptop / phone) are zero at positions 0..5, 32, 59..63; HT20 ESP-NOW probes at 0..3, 32, 61..63. `decode_csi(..., chip="esp32c6")` keeps positions 33..58 and 6..31, the same 52 subcarriers in the same order as the classic layout. The engine takes the chip from the receiver's `HB`.
 - **Sample `CSI_DATA` line with its `len`:** HUMAN (paste one line from `csi_recv` here). Expected shape on classic ESP32: `CSI_DATA,<id>,<mac>,<rssi>,<rate>,<sig_mode>,<mcs>,<bandwidth>,...,<len>,<first_word>,"[...]"` with `len` 128 for HT20 LLTF+HT-LTF.
 
 ## Radiowatch coexistence

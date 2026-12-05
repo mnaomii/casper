@@ -9,13 +9,14 @@ from bvl.sensing import SensingEngine
 from bvl.sensing.calibration import CalibrationError
 from bvl.sensing.synth import Segment, drive, synth_lines
 from bvl.sensing.zones import ZoneCalibrator
+from four_boards import four_boards
 
 ROOM = Path(__file__).resolve().parents[2] / "config" / "room.yaml"
 
 
 def _engine(tmp_path, events):
     with ROOM.open(encoding="utf-8") as fh:
-        cfg = yaml.safe_load(fh)
+        cfg = four_boards(yaml.safe_load(fh))
     return SensingEngine(cfg, events.append, calibration_path=tmp_path / "cal.json")
 
 

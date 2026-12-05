@@ -8,6 +8,13 @@ rates, the 12 directed CSI link rates and the malformed count, then ``PASS`` or
 ``FAIL <reasons>`` (exit code 0 / 1).
 
 In relay mode (A1.11, default 20 Hz) use ``--min-rate 16``: all lines come from node 0's port.
+
+2-board layout (A1.13 / A1.14): check only the links that exist, e.g.
+    .venv\\Scripts\\python.exe tools\\serial_stats.py --seconds 30 --min-rate 15 --links 0-3,0-1,0-2,1-3,2-3
+Link ids are undirected. A link whose two ends both print lines (two ESP32s) is checked in both directions
+against ``--min-rate``. A link with one end that never prints (an ext transmitter: laptop, phone) is checked
+in its one direction, transmitter -> ESP32, against ``--min-ext-rate`` (default 1: phone -> ESP32-CAM
+measures only about 1 to 3 lines/s).
 """
 
 from __future__ import annotations
@@ -71,13 +78,54 @@ def summarise(items: list[tuple[float, str, str]], seconds: float) -> dict:
     }
 
 
-def verdict(summary: dict, min_rate: float = 40.0, max_malformed_pct: float = 1.0) -> tuple[bool, list[str]]:
+def parse_links(text: str | None) -> list[tuple[int, int]] | None:
+    """``"0-3,0-1"`` -> ``[(0, 3), (0, 1)]`` (undirected, as written); None/empty -> None (all 12 directed links)."""
+    if not text:
+        return None
+    out: list[tuple[int, int]] = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            a, b = (int(x) for x in part.split("-"))
+        except ValueError:
+            raise ValueError(f"bad link {part!r}: expected a-b, e.g. 0-3") from None
+        if a == b:
+            raise ValueError(f"bad link {part!r}: both ends are the same node")
+        out.append((a, b))
+    return out or None
+
+
+def link_checks(summary: dict, links: list[tuple[int, int]]) -> list[tuple[str, str]]:
+    """Per undirected link the directed keys to check and their kind ("esp" or "ext").
+
+    A node is an ESP32 if it printed any line (it has a port). Both ends ESP32 -> both directions, "esp".
+    One end silent (an ext transmitter) -> only transmitter -> receiver, "ext"."""
+    printers = {int(n) for n, row in (summary.get("per_node") or {}).items() if row.get("lines_per_s", 0) > 0}
+    checks: list[tuple[str, str]] = []
+    for a, b in links:
+        if a in printers and b in printers:
+            checks += [(f"{a}->{b}", "esp"), (f"{b}->{a}", "esp")]
+        elif b in printers:
+            checks.append((f"{a}->{b}", "ext"))
+        elif a in printers:
+            checks.append((f"{b}->{a}", "ext"))
+        else:                       # neither end printed: report it against the stricter ESP-NOW floor
+            checks += [(f"{a}->{b}", "esp"), (f"{b}->{a}", "esp")]
+    return checks
+
+
+def verdict(summary: dict, min_rate: float = 40.0, max_malformed_pct: float = 1.0,
+            links: list[tuple[int, int]] | None = None, min_ext_rate: float = 1.0) -> tuple[bool, list[str]]:
     reasons: list[str] = []
     rates = summary.get("per_link_directed") or {}
-    for key in DIRECTED:
+    checks = [(key, "esp") for key in DIRECTED] if links is None else link_checks(summary, links)
+    for key, kind in checks:
+        floor = min_rate if kind == "esp" else min_ext_rate
         rate = float(rates.get(key, 0.0))
-        if rate < min_rate:
-            reasons.append(f"link {key} at {rate:.1f} Hz < {min_rate:g}")
+        if rate < floor:
+            reasons.append(f"{'ext ' if kind == 'ext' else ''}link {key} at {rate:.1f} Hz < {floor:g}")
     total = summary.get("ok", 0) + summary.get("malformed", 0)
     pct = 100.0 * summary.get("malformed", 0) / total if total else 0.0
     if pct > max_malformed_pct:
@@ -121,7 +169,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min-rate", type=float, default=40.0)
     ap.add_argument("--baud", type=int, default=921600)
     ap.add_argument("--port", action="append", help="only these ports (repeatable)")
+    ap.add_argument("--links", help="only these undirected links, e.g. 0-3,0-1,0-2,1-3,2-3 (A1.14)")
+    ap.add_argument("--min-ext-rate", type=float, default=1.0,
+                    help="floor for links from an ext transmitter (laptop / phone), default 1")
     args = ap.parse_args(argv)
+    try:
+        links = parse_links(args.links)
+    except ValueError as exc:
+        ap.error(str(exc))
 
     from bvl.ingest.serial_source import SerialSource
 
@@ -141,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     elapsed = min(args.seconds, time.monotonic() - started)
     summary = summarise(collector.snapshot(), elapsed)
     print(format_table(summary))
-    ok, reasons = verdict(summary, min_rate=args.min_rate)
+    ok, reasons = verdict(summary, min_rate=args.min_rate, links=links, min_ext_rate=args.min_ext_rate)
     print("PASS" if ok else "FAIL " + "; ".join(reasons))
     return 0 if ok else 1
 

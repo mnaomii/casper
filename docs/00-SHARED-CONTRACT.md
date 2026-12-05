@@ -628,7 +628,7 @@ Sent at 5 Hz on `/ws/ui` and returned by `GET /api/state`:
     "0-2": {"z": 3.1, "active": false, "rate_hz": 47.5, "rssi": -49}
   },
   "nodes": {
-    "0": {"online": true, "last_seen": 1765011234.4, "chip": "esp32", "fw": "0.3.1", "rx_rate": 98.0, "port": "COM5", "channel": 11}
+    "0": {"online": true, "last_seen": 1765011234.4, "chip": "esp32", "fw": "0.3.1", "rx_rate": 98.0, "port": "COM5", "channel": 11, "kind": "esp32"}
   },
   "agents": {"DESK-01": {"connected": true, "locked": false, "isolated": false, "suspended_pids": []}},
   "calibration": {"empty_at": 1765010900.0, "zones": ["desk","door","workbench","rack"]},
@@ -648,11 +648,11 @@ Sent at 5 Hz on `/ws/ui` and returned by `GET /api/state`:
 ```yaml
 room: {name: "Demo Lab", side_m: 3.0}
 nodes:
-  0: {name: NW, pos: [0.0, 0.0], door_node: true}
-  1: {name: NE, pos: [3.0, 0.0]}
-  2: {name: SE, pos: [3.0, 3.0]}
-  3: {name: SW, pos: [0.0, 3.0]}
-links: ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"]
+  0: {name: NW, pos: [0.0, 0.0], door_node: true}            # ESP32-C6 mini
+  1: {name: "NE laptop", pos: [3.0, 0.0], kind: ext}         # ext slot 1
+  2: {name: "SE phone",  pos: [3.0, 3.0], kind: ext}         # ext slot 2 (phone hotspot)
+  3: {name: SW, pos: [0.0, 3.0]}                             # ESP32-CAM
+links: ["0-1", "2-3", "0-3", "0-2", "1-3"]                   # no 1-2: both ends are transmitters
 door: {link: "0-3", side: "left"}
 zones:
   door:  {label: "Entrance",          polygon: [[0,0],[1.5,1.5],[0,3]]}
@@ -660,13 +660,14 @@ zones:
   workbench: {label: "Workbench",     polygon: [[3,0],[3,3],[1.5,1.5]]}
   rack:  {label: "Server rack",       polygon: [[0,3],[3,3],[1.5,1.5]], restricted: true}
 sensing:
-  channel: 11
+  channel: 6
   probe_rate_hz: 50
   window_s: 1.0
   z_on: 5.0
   z_off: 3.0
   presume_hold_s: 120
 ```
+`nodes.<id>.kind` is `esp32` (default) or `ext`. An `ext` node is a phone or laptop that only appears as a CSI source (an ext slot, card A1.13): it has no port, no `HB`, and it counts as online while its CSI arrives. In the §14 state its `chip`, `fw`, `channel` and `last_seen` are `null`, so the tamper silent check covers ESP32s only. The 4-ESP32 square (all six links, no `kind`) is still valid.
 
 `config/hosts.yaml` [B]
 ```yaml
