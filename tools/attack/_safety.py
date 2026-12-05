@@ -22,6 +22,14 @@ def _refuse(message: str) -> RefusedTarget:
     return RefusedTarget(2)
 
 
+def is_private_addr(addr: str) -> bool:
+    """True if addr is a literal private/loopback IP address (False for anything else)."""
+    try:
+        return ipaddress.ip_address(addr).is_private
+    except ValueError:
+        return False
+
+
 def resolve_private(target: str) -> str:
     """Resolve target; EVERY resolved address must be private. Returns the first address."""
     try:
@@ -36,11 +44,7 @@ def resolve_private(target: str) -> str:
     if not addrs:
         raise _refuse(f"REFUSED: cannot resolve {target}.")
     for addr in addrs:
-        try:
-            private = ipaddress.ip_address(addr).is_private
-        except ValueError:
-            private = False
-        if not private:
+        if not is_private_addr(addr):
             raise _refuse(
                 f"REFUSED: {target} resolves to {addr}, which is not a private address. "
                 "Attack scripts only run on the demo LAN."
