@@ -93,7 +93,7 @@ def build_router(rt) -> APIRouter:
 
     @router.get("/api/health")
     def health():
-        return {"ok": True, "mode": rt.state.mode}
+        return {"ok": True, "mode": rt.state.mode, "rules_loaded": [r.name for r in rt.engine.rules]}
 
     @router.post("/api/events", dependencies=[Depends(require_token)])
     async def post_event(request: Request):

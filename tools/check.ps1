@@ -57,4 +57,16 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
     Write-Host "WARNING: node missing, dashboard JS not checked (CI will check)"
 }
 
+Write-Host "== scenarios"
+$port = & $py -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])"
+$env:BVL_TOKEN = "check-token"; $env:BVL_SALT = "check-salt"; $env:BVL_START_MODE = "sim"
+$backend = Start-Process $py -ArgumentList "-m uvicorn app:app --app-dir backend --host 127.0.0.1 --port $port" -PassThru -WindowStyle Hidden
+try {
+    & $py tools\ciun_scenarios.py --base "http://127.0.0.1:$port"
+    $rc = $LASTEXITCODE
+} finally {
+    Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue
+}
+if ($rc -ne 0) { Write-Host "FAILED: run_scenarios.py"; exit 1 }
+
 Write-Host "ALL CHECKS PASSED"
