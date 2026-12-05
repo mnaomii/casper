@@ -9,7 +9,9 @@ export const sensingClass = (s) => (s === "uncalibrated" || s === "blinded" ? "b
 export const agentStatus = (a) => (!a.connected ? "disconnected" : a.isolated ? "isolated" : a.locked ? "locked" : "connected");
 
 // --- B2.12 Logs vs Body ---
-export const isLogEvent = (ev) => ev.layer === "digital" || ev.layer === "radio" || ev.type === "badge.swipe";
+// Alerts and command results inherit the digital layer but are not log lines (an alert row once showed "✓ verified").
+export const isLogEvent = (ev) => !/^(alert|response)\./.test(ev.type) &&
+  (ev.layer === "digital" || ev.layer === "radio" || ev.type === "badge.swipe");
 const q = (v) => (v === undefined || v === null || v === "" ? "?" : v);
 const octet = (ip) => (typeof ip === "string" && ip.includes(".") ? ip.split(".").pop() : "?");
 export function logSays(ev) {
@@ -122,6 +124,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const people = (n) => (n === 1 ? "1 person is" : `${n} people are`);
 
 // Template from rule output only (never written by a model): open alert, room now, acknowledged count.
+// The alert card already shows the explanation, so the summary does not repeat it.
 export function liveSummary(events, state) {
   const acked = ackedIds(events);
   const alerts = events.filter(isAlert);
@@ -131,9 +134,11 @@ export function liveSummary(events, state) {
   else {
     const a = open[open.length - 1];
     parts.push(`${plural(open.length, "open alert")}. Latest: ${a.title} at ${hhmmss(a.ts).slice(0, 5)}.`);
-    if (a.data?.explanation) parts.push(a.data.explanation);
   }
-  if (state?.occupancy != null) parts.push(`${people(state.occupancy)} in the room now.`);
+  const sv = sensingView(state);
+  if (state?.occupancy != null) {
+    parts.push(!state.sensing || sv.trusted ? `${people(state.occupancy)} in the room now.` : `Room count unverified: sensing ${sv.word}.`);
+  }
   if (alerts.length > open.length) parts.push(`${plural(alerts.length - open.length, "earlier alert")} acknowledged.`);
   return parts.join(" ");
 }
@@ -147,10 +152,70 @@ export function liveKpis(events, state, nowSec) {
   const verified = events.filter((e) => e.type === "auth.verified").length;
   const denied = events.filter((e) => e.type === "alert.login_no_body").length;
   const nodes = Object.values(state?.nodes || {});
+  const sv = sensingView(state);
+  const unverified = !!state?.sensing && !sv.trusted;
   return {
-    people: {value: state?.occupancy ?? "—", sub: `${plural(swipes, "badge swipe")} in the last 10 min`},
+    people: {value: state?.occupancy ?? "—", trust: unverified ? "unverified" : "",
+      sub: unverified ? `unverified: sensing ${sv.word}` : `${plural(swipes, "badge swipe")} in the last 10 min`},
     alerts: {value: open.length, sev: open.length ? worst : "", sub: `${alerts.length} total · ${alerts.length - open.length} acknowledged`},
     logins: {value: verified + denied, sub: `${verified} verified · ${denied} denied`},
-    sensing: {value: nodes.length ? `${nodes.filter((n) => n.online).length}/${nodes.length}` : "—", sub: `nodes online · sensing ${state?.sensing ?? "—"}`},
+    sensing: state?.mode === "sim" && sv.trusted
+      ? {value: "—", sev: "", sub: "SIM mode: no sensor nodes"}
+      : {value: nodes.length ? `${nodes.filter((n) => n.online).length}/${nodes.length}` : "—", sev: sv.cls === "bad" ? "high" : "",
+        sub: `nodes online · sensing ${sv.word}`},
   };
+}
+
+// --- B2.19 Truthful state ---
+// SIM has no sensor nodes, so its "ok" means simulated, not measured. Blinded wins in every mode.
+export function sensingView(state) {
+  const s = state?.sensing;
+  if (!s) return {word: "—", cls: "", trusted: false};
+  if (s !== "blinded" && state.mode === "sim") return {word: "simulated", cls: "", trusted: true};
+  return {word: s, cls: sensingClass(s), trusted: s === "ok" || s === "replay"};
+}
+// Nodes named by sensing_blinded alerts since sensing was last restored.
+export function blindedNodes(events) {
+  let out = new Set();
+  for (const e of events) {
+    if (e.type === "system.sensing_restored") out = new Set();
+    else if (e.type === "alert.sensing_blinded") for (const n of [e.data?.node, ...(e.data?.nodes || [])]) if (n != null) out.add(String(n));
+  }
+  return out;
+}
+// Command results the agent hub publishes for a host: lock, isolate, suspend, release, or their failure.
+const RESULT = new Set(["response.lock", "response.isolate", "response.suspend", "response.release", "response.failed"]);
+export const commandResults = (events, host, from = -Infinity, to = Infinity) =>
+  events.filter((e) => RESULT.has(e.type) && (e.host ?? e.data?.host) === host && e.ts >= from && e.ts <= to);
+export const resultOk = (e) => e.type !== "response.failed" && e.data?.ok !== false;
+const resultText = (e) => {
+  const why = resultOk(e) ? "" : e.data?.error || e.data?.detail || "";
+  return why ? `${e.title}: ${why}` : e.title;
+};
+const AGENT_ACTION = /\b(lock|isolat|suspend|releas)/i;
+// The rule's planned response is not proof the agent did it: show the command results that followed the alert.
+export function responseOutcome(alert, events) {
+  const planned = alert?.data?.response;
+  if (!planned) return null;
+  if (!alert.host || !AGENT_ACTION.test(planned)) return {kind: "plan", text: `Response: ${planned}`};
+  const rs = commandResults(events, alert.host, alert.ts - 2, alert.ts + 60);
+  if (!rs.length) return {kind: "pending", text: `Response: ${planned}, waiting for the agent`};
+  const failed = rs.filter((e) => !resultOk(e));
+  const shown = failed.length ? failed : rs;
+  return {kind: failed.length ? "failed" : "ok", text: `Response: ${shown.map(resultText).join(" · ")} (${hhmmss(shown.at(-1).ts)})`};
+}
+const AGENT_WORD = {disconnected: "Agent not connected", connected: "Agent connected", locked: "Locked", isolated: "Isolated"};
+export function deskLine(agent, events, host) {
+  const status = agent ? agentStatus(agent) : "disconnected";
+  const r = commandResults(events, host).at(-1);
+  return {status, text: AGENT_WORD[status], last: r ? `Last command: ${resultText(r)} at ${hhmmss(r.ts)}` : "", lastOk: r ? resultOk(r) : null};
+}
+// What the room showed for the alert's evidence (first related event the room can speak about).
+export function roomAtAlert(alert, events, byId) {
+  for (const id of alert?.related || []) {
+    const ev = byId.get(id);
+    const s = ev ? roomSays(ev, events) : "—";
+    if (s !== "—") return s.startsWith("Sensing ") ? `${s}, can't verify` : s;
+  }
+  return null;
 }

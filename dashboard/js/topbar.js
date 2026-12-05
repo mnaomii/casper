@@ -1,5 +1,5 @@
 import {store} from "./store.js";
-import {modeClass, sensingClass, agentStatus} from "./logic.js";
+import {modeClass, sensingView, agentStatus, blindedNodes} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -20,11 +20,12 @@ export function initTopbar() {
 
   const nodes = $("#nodes-status");
   nodes.replaceChildren(el("span", "", "Nodes "));
+  const blind = st.sensing === "blinded" ? blindedNodes(store.events) : new Set();
   for (let n = 0; n < 4; n++) {
     const info = (st.nodes || {})[n];
     const d = el("span", "node-dot");
     d.dataset.node = n;
-    d.dataset.status = info ? (info.online ? "online" : "offline") : "unknown";
+    d.dataset.status = blind.has(String(n)) ? "blinded" : info ? (info.online ? "online" : "offline") : "unknown";
     d.title = `Node ${n}: ${d.dataset.status}`;
     nodes.append(d);
   }
@@ -42,8 +43,9 @@ export function initTopbar() {
   }
 
   const sn = $("#sensing-status");
-  sn.textContent = `Sensing: ${st.sensing ?? "—"}`;
-  sn.className = st.sensing ? sensingClass(st.sensing) : "";
+  const sv = sensingView(st);
+  sn.textContent = `Sensing: ${sv.word}`;
+  sn.className = sv.cls;
 
   const cs = $("#conn-status");
   cs.textContent = store.connected ? "online" : "offline";

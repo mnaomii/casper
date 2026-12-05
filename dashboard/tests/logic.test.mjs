@@ -38,6 +38,9 @@ test("logSays", () => {
 test("isLogEvent", () => {
   assert.ok(isLogEvent({layer: "digital", type: "x"}) && isLogEvent({layer: "physical", type: "badge.swipe"}));
   assert.ok(!isLogEvent({layer: "physical", type: "zone.enter"}));
+  // B2.19: alerts and command results inherit the digital layer but are not log lines
+  assert.ok(!isLogEvent({layer: "digital", type: "alert.usb_intrusion"}));
+  assert.ok(!isLogEvent({layer: "digital", type: "response.failed"}));
 });
 const bcEv = (bc) => ({type: "auth.attempt", ts: 1, data: {body_check: bc}});
 test("roomSays", () => {
@@ -112,19 +115,23 @@ test("ackedIds collects the alerts every response.ack names", () => {
 test("liveSummary", () => {
   assert.equal(liveSummary([], {occupancy: 0}), "No open alerts. 0 people are in the room now.");
   const s = liveSummary([exfil, ack("a2"), tailgate], {occupancy: 1});
-  assert.match(s, /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\. One badge, two people\. /);
-  assert.match(s, /1 person is in the room now\. 1 earlier alert acknowledged\.$/);
-  assert.match(liveSummary([tailgate], null), /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\. One badge, two people\.$/);
+  assert.match(s, /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\. 1 person is in the room now\. 1 earlier alert acknowledged\.$/);
+  assert.match(liveSummary([tailgate], null), /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\.$/);
+  assert.equal(liveSummary([], {occupancy: 0, sensing: "blinded"}), "No open alerts. Room count unverified: sensing blinded.");
 });
 test("liveKpis", () => {
   const evs = [exfil, tailgate, ack("a1"), {type: "badge.swipe", ts: 900}, {type: "badge.swipe", ts: 100},
     {type: "auth.verified", ts: 0}, {type: "alert.login_no_body", id: "a3", severity: "high", ts: 0}];
   const k = liveKpis(evs, {occupancy: 2, sensing: "ok", nodes: {0: {online: true}, 1: {online: false}}}, 1000);
-  assert.deepEqual(k.people, {value: 2, sub: "1 badge swipe in the last 10 min"});
+  assert.deepEqual(k.people, {value: 2, trust: "", sub: "1 badge swipe in the last 10 min"});
   assert.deepEqual(k.alerts, {value: 2, sev: "critical", sub: "3 total · 1 acknowledged"});
   assert.deepEqual(k.logins, {value: 2, sub: "1 verified · 1 denied"});
-  assert.deepEqual(k.sensing, {value: "1/2", sub: "nodes online · sensing ok"});
-  assert.deepEqual(liveKpis([], null, 0).sensing, {value: "—", sub: "nodes online · sensing —"});
+  assert.deepEqual(k.sensing, {value: "1/2", sev: "", sub: "nodes online · sensing ok"});
+  assert.deepEqual(liveKpis([], null, 0).sensing, {value: "—", sev: "", sub: "nodes online · sensing —"});
+  assert.deepEqual(liveKpis([], {mode: "sim", sensing: "ok", occupancy: 1}, 0).sensing, {value: "—", sev: "", sub: "SIM mode: no sensor nodes"});
+  const blind = liveKpis([], {mode: "live", sensing: "blinded", occupancy: 0, nodes: {}}, 0);
+  assert.deepEqual(blind.people, {value: 0, trust: "unverified", sub: "unverified: sensing blinded"});
+  assert.equal(blind.sensing.sev, "high");
   assert.equal(liveKpis([], null, 0).alerts.sev, "");
 });
 
@@ -151,4 +158,48 @@ test("motionCentre: z-weighted link midpoints, null below the noise floor", () =
   assert.deepEqual(motionCentre({"0-1": {z: 5}}, n), {pos: [1.5, 0], spread: 0});
   const c = motionCentre({"0-1": {z: 5}, "2-3": {z: 5}, "0-2": {z: 1}}, n);
   assert.deepEqual(c, {pos: [1.5, 1.5], spread: 1.5});
+});
+
+import {sensingView, blindedNodes, commandResults, responseOutcome, deskLine, roomAtAlert} from "../js/logic.js";
+test("sensingView: SIM is simulated, blinded wins everywhere", () => {
+  assert.deepEqual(sensingView({mode: "sim", sensing: "ok"}), {word: "simulated", cls: "", trusted: true});
+  assert.deepEqual(sensingView({mode: "sim", sensing: "blinded"}), {word: "blinded", cls: "bad", trusted: false});
+  assert.deepEqual(sensingView({mode: "live", sensing: "ok"}), {word: "ok", cls: "ok", trusted: true});
+  assert.equal(sensingView({mode: "live", sensing: "uncalibrated"}).trusted, false);
+  assert.deepEqual(sensingView(null), {word: "—", cls: "", trusted: false});
+});
+test("blindedNodes: since the last restore", () => {
+  const b = (data) => ({type: "alert.sensing_blinded", data});
+  assert.deepEqual([...blindedNodes([b({node: 2}), b({nodes: [0, 1]})])], ["2", "0", "1"]);
+  assert.deepEqual([...blindedNodes([b({node: 2}), {type: "system.sensing_restored"}, b({node: 3})])], ["3"]);
+});
+const lockAlert = {id: "al", type: "alert.login_no_body", host: "DESK-01", ts: 100, data: {response: "login denied, DESK-01 locked"}};
+const failed = {type: "response.failed", host: "DESK-01", ts: 100, title: "Lock failed on DESK-01", data: {error: "agent not connected"}};
+const locked = {type: "response.lock", host: "DESK-01", ts: 101, title: "Locked DESK-01", data: {ok: true}};
+test("responseOutcome: plan, waiting, done, failed", () => {
+  assert.equal(responseOutcome({data: {}}, []), null);
+  assert.deepEqual(responseOutcome({host: "DESK-01", ts: 0, data: {response: "alert only"}}, []), {kind: "plan", text: "Response: alert only"});
+  assert.equal(responseOutcome(lockAlert, []).kind, "pending");
+  const f = responseOutcome(lockAlert, [failed, {...failed, host: "OTHER"}]);
+  assert.equal(f.kind, "failed");
+  assert.match(f.text, /^Response: Lock failed on DESK-01: agent not connected \(\d\d:\d\d:\d\d\)$/);
+  assert.match(responseOutcome(lockAlert, [locked]).text, /^Response: Locked DESK-01 \(/);
+  assert.equal(responseOutcome(lockAlert, [{...locked, ts: 500}]).kind, "pending"); // a later manual lock is not this alert's
+  assert.equal(responseOutcome(lockAlert, [{...locked, data: {ok: false}}]).kind, "failed");
+  assert.equal(commandResults([failed, {type: "response.ack", host: "DESK-01", ts: 100}], "DESK-01").length, 1);
+});
+test("deskLine: agent state and last command result", () => {
+  assert.deepEqual(deskLine(undefined, [], "DESK-01"), {status: "disconnected", text: "Agent not connected", last: "", lastOk: null});
+  const d = deskLine({connected: true, locked: true}, [failed, locked], "DESK-01");
+  assert.equal(d.text, "Locked");
+  assert.match(d.last, /^Last command: Locked DESK-01 at /);
+  assert.equal(d.lastOk, true);
+  assert.equal(deskLine(undefined, [failed], "DESK-01").lastOk, false);
+});
+test("roomAtAlert: the room's side of the evidence", () => {
+  const att = {id: "e1", type: "auth.attempt", ts: 1, data: {body_check: {zone: "desk", body: false, sensing: "ok"}}};
+  const byId = new Map([["e1", att], ["e2", {...att, id: "e2", data: {body_check: {zone: "desk", sensing: "blinded"}}}]]);
+  assert.equal(roomAtAlert({related: ["missing", "e1"]}, [], byId), "Desk: EMPTY");
+  assert.equal(roomAtAlert({related: ["e2"]}, [], byId), "Sensing blinded, can't verify");
+  assert.equal(roomAtAlert({related: []}, [], byId), null);
 });
