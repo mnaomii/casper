@@ -1,0 +1,84 @@
+import {store, onEvent, onState} from "./store.js";
+import {api} from "./api.js";
+import {pickAlert, hhmmss, agentStatus, SEV_WORD} from "./logic.js";
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+export function initAlertCard(say = () => {}) {
+  store.ackedIds ??= new Set();
+  const card = $("#alert-card");
+  const title = el("h2", "", "No active alert");
+  title.id = "alert-title";
+  const sev = el("span");
+  sev.id = "alert-severity";
+  const time = el("span");
+  time.id = "alert-time";
+  const expl = el("p");
+  expl.id = "alert-explanation";
+  const resp = el("p");
+  resp.id = "alert-response";
+  const csf = el("div");
+  csf.id = "alert-csf";
+  const ev = el("ul");
+  ev.id = "alert-evidence";
+  const actions = el("div");
+  actions.id = "alert-actions";
+  const rel = el("button");
+  rel.id = "btn-alert-release";
+  rel.type = "button";
+  const ack = el("button", "", "Acknowledge");
+  ack.id = "btn-alert-ack";
+  ack.type = "button";
+  actions.append(rel, ack);
+  const head = el("div", "alert-head");
+  head.append(sev, time);
+  card.replaceChildren(title, head, expl, resp, csf, ev, actions);
+
+  let cur = null;
+  const render = () => {
+    const a = (cur = pickAlert(store.events, store.ackedIds));
+    card.className = a ? `sev-${a.severity}` : "";
+    if (a) card.dataset.alertId = a.id; else delete card.dataset.alertId;
+    title.textContent = a ? a.title : "No active alert";
+    sev.textContent = a ? SEV_WORD[a.severity] : "";
+    sev.className = a ? `sev-${a.severity}` : "";
+    time.textContent = a ? hhmmss(a.ts) : "";
+    expl.textContent = a ? a.data?.explanation ?? "" : "";
+    resp.textContent = a && a.data?.response ? `System response: ${a.data.response}` : "";
+    csf.replaceChildren(...(a?.data?.csf || []).map((id) => {
+      const c = el("span", "csf-chip", id);
+      c.dataset.csf = id;
+      return c;
+    }));
+    ev.replaceChildren(...(a?.related || []).filter((id) => store.byId.has(id)).map((id) => {
+      const r = store.byId.get(id);
+      const li = el("li", "", `${hhmmss(r.ts)} ${r.title}`);
+      li.dataset.eventId = id;
+      return li;
+    }));
+    const ag = a?.host && store.state?.agents?.[a.host];
+    const held = ag && ["locked", "isolated"].includes(agentStatus(ag));
+    rel.hidden = !held;
+    if (held) rel.textContent = `Release ${a.host}`;
+    ack.hidden = !a;
+  };
+  rel.onclick = async () => {
+    if (!cur?.host || !confirm(`Release ${cur.host}?`)) return;
+    try {
+      const r = await api("/api/control/release", {method: "POST", body: {host: cur.host}});
+      say(r.cmd_id ? `cmd_id: ${r.cmd_id}` : JSON.stringify(r));
+    } catch (e) {
+      say(`Error: ${e.message}`);
+    }
+  };
+  ack.onclick = () => { if (cur) { store.ackedIds.add(cur.id); render(); } };
+  onEvent(render);
+  onState(render);
+  render();
+}

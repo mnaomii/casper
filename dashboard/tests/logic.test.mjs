@@ -68,3 +68,17 @@ test("buildEvidenceMap + bad precedence", () => {
   assert.equal(c.alertId, "e_al");
   assert.equal(checkMark({...ev, id: "e_z", data: {body_check: {zone: "desk", body: true, sensing: "blinded"}}}, m).kind, "warn");
 });
+
+import {pickAlert} from "../js/logic.js";
+test("pickAlert", () => {
+  const evs = [
+    {id: "a", type: "alert.ghost", severity: "high"},
+    {id: "b", type: "alert.linger", severity: "medium"},
+    {id: "c", type: "door.cross", severity: "critical"},
+  ];
+  assert.equal(pickAlert(evs, new Set()).id, "a");
+  assert.equal(pickAlert(evs, new Set(["a"])), null);
+  evs.push({id: "d", type: "alert.exfiltration", severity: "critical"});
+  assert.equal(pickAlert(evs, new Set()).id, "d");
+  assert.equal(pickAlert(evs, new Set(["d"])).id, "a");
+});

@@ -55,3 +55,8 @@ export function checkMark(ev, evidence = new Map(), events = []) {
   if (bc?.body === true || (ev.type === "badge.swipe" && doorCrossings(ev, events) === 1)) return {kind: "ok", mark: "✓", label: "verified"};
   return {kind: "na", mark: "—", label: ""};
 }
+
+// --- B2.4 Alert card ---
+export function pickAlert(events, ackedIds = new Set()) {
+  return events.findLast((e) => String(e.type).startsWith("alert.") && severityRank(e.severity) >= 3 && !ackedIds.has(e.id)) ?? null;
+}
