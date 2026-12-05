@@ -10,9 +10,11 @@ menu "Body-vs-Logs"
     config BVL_DEFAULT_RATE_HZ
         int "Default probe rate (Hz)"
         range 1 200
+        default 20 if BVL_RELAY_MODE
         default 50
         help
             ESP-NOW probes per second per node; the RATE command changes it at runtime.
+            Relay mode needs RATE <= 25 (20 recommended), contract §4.2.
 
     config BVL_CSI_OUT_BYTES
         int "CSI bytes printed per line"
@@ -28,6 +30,14 @@ menu "Body-vs-Logs"
     config BVL_ENABLE_RADIOWATCH
         bool "Enable management-frame radio watch (role D)"
         default n
+
+    config BVL_RELAY_MODE
+        bool "Relay delivery over ESP-NOW (power banks)"
+        default n
+        help
+            Card A1.11, delivery option (b). Nodes 1..3 send every output line to node 0 over
+            ESP-NOW instead of printing; node 0 (on USB) prints them unchanged. Flash all four
+            nodes with the same setting. Use RATE 20.
 
     config BVL_FW_VERSION
         string "Firmware version reported in boot and HB lines"
