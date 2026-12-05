@@ -47,6 +47,16 @@ main{padding:16px;min-width:0}
 #desk-card{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 #desk-status{color:var(--muted)}
 .desk-actions{margin-left:auto;display:flex;gap:8px}
+/* B2.19 truthful state: command results, not intentions */
+#desk-last{flex-basis:100%;font-size:13px;color:var(--muted)}
+#desk-last[data-ok=false],#alert-response[data-kind=failed]{color:var(--crit)}
+#alert-response[data-kind=ok]{color:var(--ok)}
+#alert-response[data-kind=pending],#alert-room{color:var(--muted)}
+#btn-release-desk01{background:transparent;border-color:transparent;color:var(--muted)} /* secondary: never mistaken for Lock */
+#btn-release-desk01:hover:not(:disabled){color:var(--text);border-color:var(--line)}
+.kpi-value[data-trust=unverified]{color:var(--muted)}
+.kpi-sub[data-trust=unverified]{color:var(--high)}
+.map-warn{fill:var(--high);font-size:14px;font-weight:600}
 #alert-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 #alert-card p{margin:8px 0}
 #alert-title{margin:0;font-size:20px;font-weight:600}
@@ -87,6 +97,7 @@ main{padding:16px;min-width:0}
 .node-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:5px;vertical-align:middle;border:2px solid var(--muted)}
 .node-dot[data-status=online]{background:var(--ok);border-color:var(--ok)}
 .node-dot[data-status=offline]{background:var(--crit);border-color:var(--crit)}
+.node-dot[data-status=blinded]{background:var(--high);border-color:var(--high)}
 .agent-chip{margin-right:8px;padding:0 8px;border:1px solid var(--line);border-radius:999px}
 .agent-chip[data-status=disconnected]{color:var(--crit);border-color:var(--crit)}
 .agent-chip[data-status=isolated]{color:var(--high);border-color:var(--high)}
@@ -152,6 +163,7 @@ main{padding:16px;min-width:0}
 #floor-map circle[data-status=online]{fill:var(--ok)}
 #floor-map circle[data-status=offline]{fill:var(--crit)}
 #floor-map circle[data-status=unknown]{fill:#5b616b}
+#floor-map circle[data-status=blinded]{fill:var(--high)}
 #occupancy{transform-origin:left center} /* the pulse grew off-screen from the centre */
 #door-marker{stroke:var(--muted)} /* CSS beats map.js's white stroke attribute, so the white IN/OUT arrow stays readable */
 #door-arrow path{fill:none;stroke:var(--text);stroke-width:4}
@@ -164,7 +176,7 @@ main{padding:16px;min-width:0}
 @media (prefers-reduced-motion:reduce){#occupancy.pulse{animation:none}#floor-map *{transition:none!important}}
 #csf-popover{position:absolute;z-index:20;max-width:420px;padding:8px 12px;background:var(--raised);border:1px solid var(--line);border-radius:8px;font-size:13px}
 .setup select,.setup input{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-button:disabled{opacity:.5;cursor:wait}
+button:disabled{opacity:.5;cursor:not-allowed}
 /* bottom-right, compact: covers old timeline rows instead of the floor map */
 #dev-panel{position:fixed;bottom:0;right:0;max-height:40vh;overflow:auto;max-width:420px;display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--bg);border:1px solid #d500f9;z-index:10}
 #dev-panel button{font-size:13px;padding:3px 8px;min-height:28px}

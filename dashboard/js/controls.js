@@ -50,13 +50,15 @@ export function initControls(say) {
     await post("reset_count");
     return "OK: count reset";
   });
-  const cmd = (r) => (r.cmd_id ? `OK: cmd_id ${r.cmd_id}` : "OK");
+  // B2.19: a 200 only means the command was sent; the DESK-01 card shows the agent's result when it comes back.
   wire("#btn-release-desk01", async () => {
     if (!sure("Release DESK-01 (unlock + remove isolation)?")) return "Cancelled";
-    return cmd(await post("release", {host: "DESK-01"}));
+    await post("release", {host: "DESK-01"});
+    return "Release sent to DESK-01, waiting for the agent";
   });
   wire("#btn-lock-desk01", async () => {
-    return cmd(await post("lock", {host: "DESK-01"}));
+    await post("lock", {host: "DESK-01"});
+    return "Lock sent to DESK-01, waiting for the agent";
   });
 
   // Follow the server's mode only when it changes, so a state tick doesn't undo a pick not yet sent.

@@ -1,6 +1,6 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre} from "./logic.js";
+import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes} from "./logic.js";
 
 // Accuracy gate (#337): set false if the recorded median error of the estimate is above ~0.75 m.
 const SHOW_ESTIMATE = true;
@@ -45,6 +45,8 @@ function build(svg, cfg) {
   est.append(s("circle", {id: "motion-est-ring", r: 30}), s("circle", {class: "est-dot", r: 7}),
     s("text", {class: "est-label", y: 26, "text-anchor": "middle"}, "estimated"));
   svg.append(est);
+  svg.append(s("text", {id: "map-sensing-warn", class: "map-warn", x: 230, y: 50, "text-anchor": "middle", display: "none"},
+    "Sensing blinded: the room view can't be trusted"));
   const [dy1, dy2] = [toPx([0, side / 3], side)[1], toPx([0, (2 * side) / 3], side)[1]];
   svg.append(s("line", {id: "door-marker", x1: 80, y1: dy1, x2: 80, y2: dy2, stroke: "#ffffff", "stroke-width": 8}),
     s("text", {class: "door-label", x: 70, y: (dy1 + dy2) / 2, "text-anchor": "end"}, "DOOR"));
@@ -68,8 +70,10 @@ function draw(cfg) {
     p.style.fillOpacity = alerts[id] ? 0.35 + 0.3 * glow : p.dataset.fill === "presumed" ? 1 : 0.03 + 0.3 * glow;
   }
   const hasNodes = Object.keys(st.nodes || {}).length > 0;
+  const blinded = st.sensing === "blinded", blind = blinded ? blindedNodes(store.events) : new Set();
+  $("#map-sensing-warn").setAttribute("display", blinded ? "inline" : "none");
   for (const n of Object.keys(cfg.nodes)) {
-    $(`#node-${n}`).dataset.status = !hasNodes ? "unknown" : st.nodes[n]?.online ? "online" : "offline";
+    $(`#node-${n}`).dataset.status = blind.has(n) ? "blinded" : !hasNodes ? "unknown" : st.nodes[n]?.online ? "online" : "offline";
   }
   for (const l of cfg.links) {
     const ln = $(`#link-${l}`), v = st.links?.[l];
