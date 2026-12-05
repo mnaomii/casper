@@ -1,0 +1,81 @@
+"""FastAPI entry: `uvicorn app:app --app-dir backend`."""
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+
+from bvl.core.bus import EventBus
+from bvl.core.config import load_env, load_yaml, repo_root
+from bvl.core.ingest_glue import IngestGlue
+from bvl.core.runtime import Runtime
+from bvl.core.state import RoomState
+
+log = logging.getLogger("bvl")
+
+
+async def _every(period: float, fn) -> None:
+    while True:
+        try:
+            await fn()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("background task %s failed", getattr(fn, "__name__", fn))
+        await asyncio.sleep(period)
+
+
+def _tasks(rt: Runtime) -> list:
+    async def engine_tick():
+        if rt.engine is not None:
+            rt.engine.tick(rt.clock())
+
+    async def sensing_tick():
+        if rt.sensing is not None:
+            rt.sensing.tick(rt.clock())
+
+    async def state_broadcast():
+        if rt.sensing is not None:
+            rt.state.set_sensing_fragment(rt.sensing.state_fragment())
+        rt.bus.publish_ui({"kind": "state", "state": rt.state.snapshot()})
+
+    async def recorder_flush():
+        if rt.recorder is not None:
+            rt.recorder.flush()
+
+    return [(0.2, engine_tick), (0.1, sensing_tick), (0.2, state_broadcast), (1.0, recorder_flush)]
+
+
+def create_app(root: Path | None = None, start_background: bool = True) -> FastAPI:
+    env = load_env(root)
+    if not env["BVL_TOKEN"]:
+        raise RuntimeError("BVL_TOKEN not set: copy .env.example to .env and fill it")
+    room_cfg, hosts_cfg, rules_cfg = (load_yaml(n, root) for n in ("room", "hosts", "rules"))
+    bus = EventBus()
+    state = RoomState(room_cfg, hosts_cfg)
+    bus.add_listener(state.apply_event)
+    rt = Runtime(root=root or repo_root(), token=env["BVL_TOKEN"], salt=env["BVL_SALT"] or "", room_cfg=room_cfg,
+                 hosts_cfg=hosts_cfg, rules_cfg=rules_cfg, bus=bus, state=state)
+    try:
+        from bvl.sensing.engine import SensingEngine
+        rt.sensing = SensingEngine(room_cfg, rt.emit)
+    except ImportError:
+        log.warning("bvl.sensing.engine missing: running without sensing")
+    rt.ingest = IngestGlue(rt)  # after sensing: A's pipeline routes records to it
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        rt.loop = bus.loop = asyncio.get_running_loop()
+        tasks = [asyncio.create_task(_every(p, f)) for p, f in _tasks(rt)] if start_background else []
+        yield
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    app = FastAPI(lifespan=lifespan)
+    app.state.rt = rt
+    return app
+
+
+app = create_app()
