@@ -17,7 +17,7 @@ import numpy as np
 log = logging.getLogger("bvl.sensing")
 
 SCAN_DEFAULTS = {"mover": 2, "grid_m": 0.75, "settle_s": 4.0, "dwell_s": 5.0, "min_packets": 8,
-                 "pixel_m": 0.25, "ellipse_m": 0.15, "alpha": 1.0}
+                 "pixel_m": 0.25, "ellipse_m": 0.15, "alpha": 1.0, "min_db": 3.0}
 LABELS = ("reference", "current")
 
 
@@ -48,9 +48,9 @@ def compute_image(ref: dict | None, cur: dict | None, rx_pos: dict[int, tuple], 
     else:
         mode, m = "model", a or b
         keys = list(m)
-        if len(keys) < 3:
-            return None
         rxs = sorted({k[1] for k in keys})
+        if len(keys) < len(rxs) + 2:      # fewer lines than that and the fit is exact: no residual left to show
+            return None
         d = np.array([max(np.hypot(pos[k[0]][0] - rx_pos[int(k[1])][0], pos[k[0]][1] - rx_pos[int(k[1])][1]), 0.1)
                       for k in keys])
         y = np.array([m[k] for k in keys])
@@ -67,6 +67,10 @@ def compute_image(ref: dict | None, cur: dict | None, rx_pos: dict[int, tuple], 
     dk = np.maximum(np.linalg.norm(pa - pb, axis=1), 0.1)
     pix = float(cfg["pixel_m"])
     n = round(side_m / pix)
+    max_db = round(float(delta.max()), 3)       # largest single-line loss in dB: the honest "is anything there" number
+    if max_db < float(cfg.get("min_db", 3.0)):
+        return {"mode": mode, "nx": n, "ny": n, "pixel_m": pix, "values": [0.0] * (n * n), "peak": None,
+                "max_db": max_db, "lines": len(keys)}
     c = (np.arange(n) + 0.5) * pix
     P = np.array([(x, y) for y in c for x in c])             # row-major, row 0 = y top (door side)
     via = (np.linalg.norm(P[None] - pa[:, None], axis=2) + np.linalg.norm(P[None] - pb[:, None], axis=2))
@@ -78,7 +82,7 @@ def compute_image(ref: dict | None, cur: dict | None, rx_pos: dict[int, tuple], 
     return {"mode": mode, "nx": n, "ny": n, "pixel_m": pix,
             "values": [round(float(v), 3) for v in (x / mx if mx > 0 else np.zeros_like(x))],
             "peak": {"x": round(float(peak[0]), 3), "y": round(float(peak[1]), 3)},
-            "max_db": round(mx, 3), "lines": len(keys)}
+            "max_db": max_db, "lines": len(keys)}
 
 
 class ScanSession:
@@ -102,10 +106,15 @@ class ScanSession:
     def load(self) -> None:
         for label in LABELS:
             try:
-                self.scans[label] = json.loads((self.dir / f"{label}.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                scan = json.loads((self.dir / f"{label}.json").read_text(encoding="utf-8"))
+                _means(scan)
+                spots = [{k: s[k] for k in ("label", "x", "y", "ok")} for s in scan["spots"]]
+            except FileNotFoundError:
                 continue
-            self.last_spots = [{k: s[k] for k in ("label", "x", "y", "ok")} for s in self.scans[label]["spots"]]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                log.warning("ignoring unreadable scan file %s", self.dir / f"{label}.json")
+                continue
+            self.scans[label], self.last_spots = scan, spots
         self._recompute()
 
     def _recompute(self) -> None:

@@ -19,6 +19,7 @@ never reads the wall clock, so it is replayable and testable.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from pathlib import Path
 from typing import Callable
@@ -96,6 +97,7 @@ class SensingEngine:
             activity_ratio=float(door_cfg.get("activity_ratio", 1.5)),
             activity_min_delta=float(door_cfg.get("activity_min_delta", 3.0)),
         )
+        self._door0 = copy.deepcopy(self.door)       # pristine state, restored after a scan (A1.16a)
         self.occupancy = OccupancyTracker(self.zone_ids, presume_hold_s=float(self.cfg.get("presume_hold_s", 120.0)))
         self.zone_labels: dict[str, str] = {
             z: str((zones_cfg.get(z) or {}).get("label", z)) for z in self.zone_ids
@@ -177,7 +179,7 @@ class SensingEngine:
     def tick(self, now: float) -> None:
         self._now = now
         if self._scan is not None and self._scan.tick(now):
-            self.reset_count()      # the person walking around the room confused the door counter
+            self._scan_cleanup()
             fut, self._scan_future = self._scan_future, None
             if fut is not None and not fut.done():
                 fut.set_result({"kind": "scan"})
@@ -373,9 +375,18 @@ class SensingEngine:
         self._scan_future = fut
         return await fut
 
+    def _scan_cleanup(self) -> None:
+        """The walk confused the door counter, and the door / zone logic saw nothing for minutes: start them fresh."""
+        self.reset_count()
+        self.door = copy.deepcopy(self._door0)
+        self.classifier.confirmed = self.classifier._cand = self.classifier._cand_since = None
+
     def stop_scan(self) -> None:
         if self._scan is not None:
+            was_running = self._scan.active
             self._scan.stop()
+            if was_running:
+                self._scan_cleanup()
         fut, self._scan_future = self._scan_future, None
         if fut is not None and not fut.done():
             fut.set_result({"kind": "scan", "stopped": True})

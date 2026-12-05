@@ -25,13 +25,13 @@ def crosses(a, b, lo=BOX[0], hi=BOX[1]):
                for t in np.linspace(0, 1, 200))
 
 
-def scan_dict(label, rng, box):
+def scan_dict(label, rng, box, sigma=1.0):
     spots = []
     for s in spot_list(3.0, 0.75):
         lines = {}
         for r, p in RX.items():
             d = max(np.hypot(s["x"] - p[0], s["y"] - p[1]), 0.1)
-            m = -40 - 20 * np.log10(d) - (6.0 if box and crosses((s["x"], s["y"]), p) else 0) + rng.normal(0, 1)
+            m = -40 - 20 * np.log10(d) - (6.0 if box and crosses((s["x"], s["y"]), p) else 0) + rng.normal(0, sigma)
             lines[str(r)] = {"ok": True, "mean": float(m), "std": 1.0, "n": 20}
         spots.append({**s, "ok": True, "lines": lines})
     return {"label": label, "spots": spots}
@@ -48,6 +48,22 @@ def test_diff_locates_box():
     img = compute_image(scan_dict("reference", rng, False), scan_dict("current", rng, True), RX, 3.0, CFG)
     assert img["mode"] == "diff" and len(img["values"]) == 144 and img["max_db"] > 0
     assert np.hypot(img["peak"]["x"] - 0.75, img["peak"]["y"] - 0.75) < 0.75
+
+
+def test_noise_only_is_blank():
+    rng = np.random.default_rng(3)
+    img = compute_image(scan_dict("reference", rng, False, 0.25), scan_dict("current", rng, False, 0.25), RX, 3.0,
+                        {**CFG, "min_db": 3.0})
+    assert img["peak"] is None and set(img["values"]) == {0.0} and img["max_db"] < 3.0 and img["lines"] == 32
+
+
+def test_bad_scan_file_is_skipped(tmp_path):
+    from bvl.sensing.scan import ScanSession
+
+    (tmp_path / "reference.json").write_text('{"spots": [1]}')
+    (tmp_path / "current.json").write_text("[]")
+    s = ScanSession({}, 3.0, RX, tmp_path)
+    assert s.scans == {} and s.fragment()["image"] is None
 
 
 def test_model_mode_and_too_few_lines():
@@ -130,6 +146,8 @@ def test_scan_walk_raises_no_door_events(tmp_path):
     drive(eng, two_board(synth_lines(segments, duration, start_ts=2000.0, seed=3)))
     assert not [e for e in events if e["type"] in ("door.cross", "zone.enter")] and eng.occupancy.count == 0
     assert eng.state_fragment()["links"]["0-3"]["rate_hz"] > 0      # link stats keep flowing
+    eng.occupancy.count = 2
     eng.stop_scan()
+    assert eng.occupancy.count == 0
     drive(eng, two_board(synth_lines(segments, duration, start_ts=3000.0, seed=3)))
     assert [e["data"]["direction"] for e in events if e["type"] == "door.cross"] == ["in"]
