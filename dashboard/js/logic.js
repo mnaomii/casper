@@ -233,6 +233,14 @@ export function openAlerts(events) {
   return events.filter((e) => isAlert(e) && !acked.has(e.id))
     .sort((x, y) => severityRank(y.severity) - severityRank(x.severity) || y.ts - x.ts);
 }
+// B2.22: the card's text when no alert is shown, so "nothing here" never reads like "nothing works".
+export function idleText(events) {
+  const open = openAlerts(events).length;
+  if (open) return `${plural(open, "lower-severity alert")} open, listed below.`;
+  const last = events.findLast((e) => e.type === "response.ack");
+  return last ? `All clear · ${plural(ackedIds(events).size, "alert")} acknowledged, last at ${hhmmss(last.ts).slice(0, 5)}.`
+    : "Watching the logs and the room.";
+}
 // The alert's proof in a few words for the map caption: what the logs said and what the room saw.
 export function proofLines(alert, events, byId) {
   const out = [];
