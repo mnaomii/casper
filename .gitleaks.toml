@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "placeholder tokens in .env.example and task docs"
+paths = [
+  '''^\.env\.example$''',
+  '''^docs/tasks/[A-Z]-tasks\.md$''',
+]
