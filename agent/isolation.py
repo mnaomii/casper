@@ -20,6 +20,11 @@ import sys
 import time
 from pathlib import Path
 
+if str(Path(__file__).resolve().parent) not in sys.path:  # flat agent modules (`import procctl`)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import procctl  # noqa: E402
+
 STATE_PATH = Path(__file__).resolve().parent / "state.json"  # runtime file, never committed
 PROFILES = ("Domain", "Private", "Public")
 ENABLED_VALUES = {"True", "False"}
@@ -33,6 +38,11 @@ READ_STATE_PS = (
     "@{n='Enabled';e={[string]$_.Enabled}},"
     "@{n='DefaultOutboundAction';e={[string]$_.DefaultOutboundAction}} | ConvertTo-Json -Compress"
 )
+VERIFY_RELEASE_PS = "\n".join([
+    "Get-NetFirewallProfile -Profile Domain,Private,Public | Select-Object Name,"
+    "@{n='DefaultOutboundAction';e={[string]$_.DefaultOutboundAction}} | ConvertTo-Json -Compress",
+    "(Get-NetFirewallRule -Group 'BVL' -ErrorAction SilentlyContinue | Measure-Object).Count",
+])
 
 
 def run_ps(script: str, timeout: float = 20.0) -> tuple[int, str, str]:
@@ -196,5 +206,76 @@ class Isolation:
             return False, f"isolation rolled back: SOC {self.soc_ip}:{SOC_PORT} unreachable after the change"
         return True, f"isolated: SOC reachable={soc}, internet reachable={internet} (probe {probe_ip}:{PROBE_PORT})"
 
-    def release(self, args: dict) -> tuple[bool, str]:  # card C1.6
-        raise NotImplementedError("release is card C1.6")
+    # --------------------------------------------------------------- release
+    def _resume_suspended(self) -> list[int]:
+        resumed = []
+        for pid in sorted(procctl.SUSPENDED):
+            if procctl.resume_pid(pid)[0]:
+                resumed.append(pid)
+        return resumed
+
+    @staticmethod
+    def _verify_release(stdout: str, expected: dict[str, str]) -> list[str]:
+        """Compare VERIFY_RELEASE_PS output with the restored actions; list of differences."""
+        lines = [ln.strip() for ln in (stdout or "").splitlines() if ln.strip()]
+        if len(lines) < 2:
+            return ["cannot read firewall state after release"]
+        problems = []
+        try:
+            count = int(lines[-1])
+        except ValueError:
+            count = -1
+        try:
+            data = json.loads("".join(lines[:-1]))
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            data = [data]
+        actual = {}
+        for item in data if isinstance(data, list) else []:
+            if isinstance(item, dict):
+                actual[item.get("Name")] = item.get("DefaultOutboundAction")
+        for name, want in expected.items():
+            got = actual.get(name)
+            if got != want:
+                problems.append(f"{name}={got} (expected {want})")
+        if count != 0:
+            problems.append(f"{count if count >= 0 else 'unknown number of'} BVL rule(s) left")
+        return problems
+
+    def release(self, args: dict) -> tuple[bool, str]:
+        """Restore the saved firewall state (card C1.6). Idempotent; only depends on state.json."""
+        args = args if isinstance(args, dict) else {}
+        resume = args.get("resume_suspended") is True
+        state = self._read_state()
+        saved = state.get("firewall_profiles")
+        if not saved and state.get("isolated_at") is None:
+            resumed = self._resume_suspended() if resume else []
+            return True, "not isolated (nothing to release)" + (f", resumed pids {resumed}" if resumed else "")
+
+        notes = []
+        if not isinstance(saved, list) or not saved:
+            saved = [{"Name": p, "Enabled": "True", "DefaultOutboundAction": "Allow"} for p in PROFILES]
+            notes.append("no saved firewall state: used Enabled True / Allow")
+        script, more = restore_script(saved)
+        notes += more
+        expected = {}
+        for line in script.splitlines():  # the actions actually written by the restore script
+            if line.startswith("Set-NetFirewallProfile -Profile "):
+                words = line.split()
+                expected[words[2]] = words[-1]
+
+        self.runner(script)  # $ErrorActionPreference='Continue': the verification below decides
+        rc, out, err = self.runner(VERIFY_RELEASE_PS)
+        problems = self._verify_release(out, expected) if rc == 0 else [f"verify failed: {_first_line(rc, err)}"]
+        if problems:
+            return False, f"release incomplete: {', '.join(problems)}; run agent\\release.ps1"
+
+        self._clear_isolation_state()
+        resumed = self._resume_suspended() if resume else []
+        detail = "released: " + " ".join(f"{n}={a}" for n, a in expected.items()) + ", BVL rules removed"
+        if notes:
+            detail += f" ({'; '.join(notes)})"
+        if resumed:
+            detail += f", resumed pids {resumed}"
+        return True, detail
