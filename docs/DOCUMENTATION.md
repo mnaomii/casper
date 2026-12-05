@@ -763,7 +763,7 @@ Tag per alert:
 | `response.deny_login`, `.lock`, `.suspend`, `.isolate` | RS.MI-01 |
 | `response.release` | RC.RP |
 
-Coverage per subcategory, with the implementing rule and test: [`csf-coverage.md`](csf-coverage.md). The same data is served by `GET /api/csf/coverage` for a dashboard coverage tab (the tab itself is not built yet).
+Coverage per subcategory, with the implementing rule and test: [`csf-coverage.md`](csf-coverage.md). The same data is served by `GET /api/csf/coverage` for the dashboard Coverage tab.
 
 ---
 

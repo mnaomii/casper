@@ -1,5 +1,6 @@
 import {store, onEvent} from "./store.js";
 import {showAlert} from "./alertcard.js";
+import {api} from "./api.js";
 import {hhmmss, isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "./logic.js";
 
 const MAX_ROWS = 300;
@@ -74,14 +75,36 @@ export function initLogsVsBody() {
   body.onclick = pick;
   body.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } };
 
+  let covLoaded = false;
+  const loadCoverage = () => {
+    if (covLoaded) return;
+    covLoaded = true;
+    api("/api/csf/coverage", {}).then(({rows}) => {
+      $("#cov-body").replaceChildren(...rows.map((r) => {
+        const tr = document.createElement("tr");
+        for (const t of [r.function, `${r.id} ${r.title}`, r.implemented_by.join(", "), r.limits]) {
+          const td = document.createElement("td");
+          td.textContent = t;
+          tr.append(td);
+        }
+        return tr;
+      }));
+    }).catch(() => {
+      covLoaded = false;
+      $("#cov-body").textContent = "Coverage unavailable";
+    });
+  };
+
   const show = (which) => {
-    for (const n of ["timeline", "logsvsbody"]) {
+    if (which === "coverage") loadCoverage();
+    for (const n of ["timeline", "logsvsbody", "coverage"]) {
       $(`#panel-${n}`).hidden = n !== which;
       $(`#tab-${n}`).setAttribute("aria-selected", String(n === which));
     }
   };
   $("#tab-timeline").onclick = () => show("timeline");
   $("#tab-logsvsbody").onclick = () => show("logsvsbody");
+  $("#tab-coverage").onclick = () => show("coverage");
   show("timeline");
   render();
 }
