@@ -100,3 +100,21 @@ def test_slide_has_six_function_bullets():
     body = _text().split("## Slide content")[1].split("## Limits")[0]
     for name in csf.FUNCTIONS.values():
         assert f"**{name}:**" in body, name
+
+
+def test_badge_reader_is_described_as_emulated():
+    text = _text()
+    assert "RC522" not in text and "MIFARE" not in text
+    assert "test_badge_emu.py" in _rows()["PR.AA-06"][3]
+    assert "software-emulated" in _rows()["PR.AA-06"][2]
+
+
+def test_limits_has_three_bullets():
+    body = _text().split("## Limits")[1]
+    assert len(re.findall(r"^- ", body, re.M)) == 3
+
+
+def test_slide_bullets_are_short():
+    body = _text().split("## Slide content")[1].split("## Limits")[0]
+    for line in re.findall(r"^- (.+)$", body, re.M):
+        assert len(line.split()) <= 12, line
