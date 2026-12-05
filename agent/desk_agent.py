@@ -27,6 +27,7 @@ if str(_HERE) not in sys.path:  # agent modules are flat top-level modules (`imp
     sys.path.insert(0, str(_HERE))
 
 import actions  # noqa: E402
+import isolation  # noqa: E402
 import module_loader  # noqa: E402
 import procctl  # noqa: E402
 import session_monitor  # noqa: E402
@@ -346,6 +347,8 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
     agent.register_command("lock", cmd_lock)
     agent.register_command("suspend", _pid_cmd(lambda pid: procctl.suspend_pid(pid, os.getpid())))
     agent.register_command("resume", _pid_cmd(procctl.resume_pid))
+    agent.isolation = isolation.Isolation(cfg["soc_ip"])
+    agent.register_command("isolate", agent.isolation.isolate)
     sm = session_monitor.SessionMonitor(cfg["host"], cfg["user"], agent.emit, lambda: agent.last_lock_cmd_ts)
     agent.add_ticker("session", sm.tick, 0.5)
     module_loader.register_modules(
