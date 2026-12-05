@@ -584,6 +584,8 @@ Isolating a laptop through its own firewall can easily cut off the very agent th
 
 Every value that reaches PowerShell is a validated IPv4 address or one of a few whitelisted words, so nothing from the state file or the command arguments can inject script.
 
+**Speed.** The backend gives the agent 5 s to answer (contract §12.2); a late answer is dropped and the dashboard shows `response.failed`. A fresh `powershell.exe` with the firewall module takes 2-5 s, and isolate and release each needed two, so on a Windows 11 test VM they took 7-10 s and were reported as failed although they had worked. The scripts now run in **one warm `powershell.exe`** (`PsWorker` in `isolation.py`), started with the agent and warmed up with read-only cmdlets (nothing is changed at start: the laptop may already be isolated). Measured on the same VM: isolate 0.6-2.1 s, release 0.8-1.4 s. A stuck or dead worker is killed and replaced on the next command.
+
 Three ways back:
 
 - `release` from the dashboard: restore the saved profiles, remove the BVL rules, verify.
@@ -600,8 +602,10 @@ Three ways back:
 
 1. Host upload rate from `psutil.net_io_counters`.
 2. Established TCP connections to addresses **not** in `config/allowlist.yaml` (CIDRs, and domains resolved at start).
-3. The process is the one with such a connection and the highest I/O rate. Windows counts network bytes in per-process `other_bytes`/`write_bytes`. To stay fast, counters are read only for pids that have a connection (about 30 ms instead of 300-750 ms for all processes). If the counters show nothing, the lowest pid with an untrusted connection is used.
-4. More than `min_rate_bps` (2 MB/s) for `sustain_s` (3 s) → `net.upload_spike` with pid, process, exe, remote address, rate and total bytes.
+3. Connections to loopback addresses and the agent's own connections are never candidates.
+4. The process is named from **bytes sent per connection**, read from Windows TCP extended statistics (`GetPerTcpConnectionEStats`, IPv4, needs the elevated agent): the pid whose untrusted connections send the most wins. If those connections together send less than half the threshold, the upload is going to a trusted destination (an allowlisted backup, Windows Update) and nothing is reported. A connection opened in the last second has no count yet; the monitor waits up to 3 s for it.
+5. Without those statistics (agent not elevated, IPv6): the per-process I/O rate (`other_bytes`/`write_bytes`, read only for pids that have a connection), then the lowest pid with an untrusted connection. This fallback is weak: on Windows 11 the per-process counters show **no** socket traffic (measured on the test VM), so it named Defender, `svchost` and the agent itself before the statistics were added.
+6. More than `min_rate_bps` (2 MB/s) for `sustain_s` (3 s) → `net.upload_spike` with pid, process, exe, remote address, rate and total bytes.
 
 ### 8.6 Windows Security log (optional)
 
@@ -668,6 +672,7 @@ Main page (`index.html`, `app.js`, `js/*.js`), designed to be readable from 4 m 
 | Floor map | `map.js`, `door.js` | The square, zones lit when occupied, hatched when presumed, node and link status, DESK-01 laptop with lock/isolated overlays, occupancy count, door animation |
 | Timeline | `timeline.js` | Every event, coloured by layer, newest first |
 | Logs vs Body | `logsvsbody.js` | Each digital event next to its body check: the core idea, visible |
+| Coverage tab | `logsvsbody.js` | Third tab beside Timeline and Logs vs Body: one row per CSF subcategory (Function, id and title, implementing rules, limits), loaded once from `GET /api/csf/coverage` |
 | Alert card | `alertcard.js` | Current alert: explanation, response, CSF chips, link to the incident report |
 | CSF strip | `csf.js` | Six Function tiles (GV ID PR DE RS RC) that light up as events in them happen |
 | Controls | `controls.js` | Arm/disarm, calibrate, reset count, release, lock, mode, channel, record |

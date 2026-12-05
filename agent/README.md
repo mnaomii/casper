@@ -70,11 +70,12 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 | `response.release` | C1.7 | failsafe: an isolation older than `isolation_failsafe_min` was released by the agent itself (`data.by` = `failsafe`, `cmd_id` null) |
 | `auth.attempt` | C1.10 | only with `windows_security_log: true`: Windows logon 4624 (types 2/7/10/11, `password_ok` true) or 4625 (`password_ok` false), `kind` = `windows` |
 | `auth.lock` / `auth.unlock` (audit) | C1.10 | only with `windows_security_log: true` and the "Other Logon/Logoff Events" audit policy on: 4800/4801 confirmations (`data.source` = `audit`); C1.3's own events still fire |
-| `net.upload_spike` | C1.8 | host upload above `exfil.min_rate_bps` for `exfil.sustain_s` to a destination NOT in the upload allowlist; names the process (pid, exe, remote ip/port, rate, bytes since the spike began). At most once per 10 s per pid |
+| `net.upload_spike` | C1.8 | host upload above `exfil.min_rate_bps` for `exfil.sustain_s` to a destination NOT in the upload allowlist; names the process (pid, exe, remote ip/port, rate, bytes since the spike began). At most once per 10 s per pid. The process is the one whose untrusted connections send the most bytes (Windows TCP per-connection statistics, elevated agent); loopback and the agent's own connections never count, and if the untrusted connections send less than half the threshold the upload is treated as going to an allowlisted destination. Without those statistics: per-process I/O rate, then lowest pid (weak: Windows 11 per-process counters show no socket bytes) |
 
 ## Isolation safety (C1.5-C1.7)
 
 - Isolation never removes the SOC allow rule, so the agent stays connected.
+- `isolate`, `release` and the failsafe run their firewall scripts in one warm `powershell.exe` (`isolation.PsWorker`, warmed up read-only at start), so they answer well inside the backend's 5 s limit (measured on a Windows 11 VM: isolate 0.6-2.1 s, release 0.8-1.4 s; with a fresh `powershell.exe` per script it was 7-10 s).
 - After `isolation_failsafe_min` minutes (default 10) the agent releases by itself, also after a restart (the timer is `isolated_at` in `agent\state.json`).
 - If the agent is dead, run this in an elevated PowerShell on DESK-01:
 

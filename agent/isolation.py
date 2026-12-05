@@ -10,11 +10,13 @@ whitelisted words, so nothing from the state file or the command args reaches Po
 
 from __future__ import annotations
 
+import base64
 import datetime as _dt
 import ipaddress
 import json
 import logging
 import os
+import queue
 import socket
 import subprocess
 import sys
@@ -48,6 +50,12 @@ VERIFY_RELEASE_PS = "\n".join([
     "@{n='DefaultOutboundAction';e={[string]$_.DefaultOutboundAction}} | ConvertTo-Json -Compress",
     "(Get-NetFirewallRule -Group 'BVL' -ErrorAction SilentlyContinue | Measure-Object).Count",
 ])
+WARM_UP_PS = "\n".join([  # read-only: loads the module and compiles what isolate/release run later
+    "Import-Module NetSecurity",
+    "Get-Command Set-NetFirewallProfile, New-NetFirewallRule, Remove-NetFirewallRule | Out-Null",
+    READ_STATE_PS + " | Out-Null",
+    VERIFY_RELEASE_PS.replace("\n", " | Out-Null\n") + " | Out-Null",
+])
 
 
 def run_ps(script: str, timeout: float = 20.0) -> tuple[int, str, str]:
@@ -64,6 +72,122 @@ def run_ps(script: str, timeout: float = 20.0) -> tuple[int, str, str]:
     except subprocess.TimeoutExpired:
         return 124, "", f"powershell timed out after {timeout:.0f} s"
     return p.returncode, p.stdout or "", p.stderr or ""
+
+
+class PsWorker:
+    """One warm ``powershell.exe`` that runs the firewall scripts; same call shape as :func:`run_ps`.
+
+    A fresh powershell.exe plus the NetSecurity module takes 2-5 s on a laptop, and isolate/release
+    used two of them, so the result missed the backend's 5 s ``cmd_result`` deadline (contract §12.2)
+    and the dashboard showed ``response.failed`` for a laptop that was in fact isolated (C1.12).
+    Each script is sent as one base64 line; the answer is one marker line with rc, stdout and the
+    error text (base64). A dead or stuck worker is killed and replaced on the next call.
+    """
+
+    MARK = "__BVL_PS_DONE__"
+
+    def __init__(self, argv: list[str] | None = None) -> None:
+        self.argv = argv or ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                             "-Command", "-"]
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen | None = None
+        self._lines: queue.Queue | None = None
+
+    # ---------------------------------------------------------------- process
+    def _alive(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    def _start(self) -> bool:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            proc = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, text=True, encoding="ascii", errors="replace",
+                                    creationflags=flags)
+        except OSError:
+            return False
+        lines: queue.Queue = queue.Queue()
+        threading.Thread(target=self._pump, args=(proc.stdout, lines), name="ps-worker-out", daemon=True).start()
+        self._proc, self._lines = proc, lines
+        return True
+
+    @staticmethod
+    def _pump(stream, lines: queue.Queue) -> None:
+        try:
+            for line in stream:
+                lines.put(line)
+        except (OSError, ValueError):
+            pass
+        lines.put(None)  # end of stream
+
+    def _kill(self) -> None:
+        proc, self._proc, self._lines = self._proc, None, None
+        if proc is not None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        with self._lock:
+            self._kill()
+
+    # ------------------------------------------------------------------- run
+    def _wrap(self, script: str) -> str:
+        b64 = base64.b64encode(script.encode("utf-8")).decode("ascii")
+        enc = "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]{}))"
+        return ("$Error.Clear(); $__rc = 0; $__o = ''; "
+                f"$__s = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}')); "
+                "try { $__o = & ([scriptblock]::Create($__s)) | Out-String -Width 4096 } catch { $__rc = 1 }; "
+                "$__e = ($Error | ForEach-Object { $_.ToString() }) -join [char]10; "
+                f"[Console]::Out.WriteLine('{self.MARK} ' + $__rc + ' ' + {enc.format('$__o')} + ' ' + "
+                f"{enc.format('$__e')}); [Console]::Out.Flush()\n")
+
+    def __call__(self, script: str, timeout: float = 20.0) -> tuple[int, str, str]:
+        if sys.platform != "win32":
+            return run_ps(script, timeout)
+        with self._lock:
+            if not self._alive():
+                self._kill()
+                if not self._start():
+                    return run_ps(script, timeout)
+            try:
+                self._proc.stdin.write(self._wrap(script))
+                self._proc.stdin.flush()
+            except (OSError, ValueError):
+                self._kill()
+                return run_ps(script, timeout)  # nothing ran yet: a one-shot powershell is safe
+            deadline = time.monotonic() + timeout
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    self._kill()
+                    return 124, "", f"powershell timed out after {timeout:.0f} s"
+                try:
+                    line = self._lines.get(timeout=left)
+                except queue.Empty:
+                    continue
+                if line is None:
+                    self._kill()
+                    return 1, "", "powershell worker exited"
+                if line.startswith(self.MARK):
+                    return self._parse(line)
+
+    def _parse(self, line: str) -> tuple[int, str, str]:
+        parts = line.strip().split(" ")
+        try:
+            rc = int(parts[1])
+            out = base64.b64decode(parts[2]).decode("utf-8", "replace") if len(parts) > 2 else ""
+            err = base64.b64decode(parts[3]).decode("utf-8", "replace") if len(parts) > 3 else ""
+        except (IndexError, ValueError):
+            return 1, "", "unreadable powershell worker answer"
+        return rc, out, err
+
+    def warm_up(self) -> None:
+        """Start the worker and run every read-only cmdlet once (the first use of each costs 2-4 s),
+        so the first isolate is fast too. Nothing is changed: the laptop may already be isolated."""
+        rc, _out, err = self(WARM_UP_PS, timeout=60.0)
+        if rc != 0:
+            log.warning("powershell worker warm-up failed: %s", _first_line(rc, err))
 
 
 def tcp_reachable(ip: str, port: int, timeout: float = 1.5) -> bool:

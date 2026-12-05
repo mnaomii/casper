@@ -198,3 +198,59 @@ def test_run_ps_read_only_on_windows():
     rc, out, err = isolation.run_ps("Get-NetFirewallProfile | Select -First 1 Name | ConvertTo-Json -Compress")
     assert rc == 0, err
     assert '"Name"' in out
+
+
+# ---- PsWorker: one warm powershell.exe (C1.12: two cold ones per isolate missed the 5 s deadline) ----
+def test_ps_worker_parse_answer_line():
+    w = isolation.PsWorker()
+    import base64
+
+    b = lambda s: base64.b64encode(s.encode()).decode()  # noqa: E731
+    assert w._parse(f"{w.MARK} 0 {b('out')} {b('err')}\r\n") == (0, "out", "err")
+    assert w._parse(f"{w.MARK} 1  {b('boom')}") == (1, "", "boom")
+    assert w._parse(f"{w.MARK} 0") == (0, "", "")
+    assert w._parse(f"{w.MARK} x") == (1, "", "unreadable powershell worker answer")
+
+
+def test_ps_worker_wraps_script_as_one_line():
+    line = isolation.PsWorker()._wrap("$a = 'x'\nWrite-Output $a")
+    assert line.endswith("\n") and line.count("\n") == 1
+    assert "Write-Output" not in line  # the script travels base64-encoded
+
+
+def test_ps_worker_falls_back_to_run_ps_off_windows(monkeypatch):
+    monkeypatch.setattr(isolation.sys, "platform", "linux")
+    calls = []
+    monkeypatch.setattr(isolation, "run_ps", lambda s, t=20.0: calls.append(s) or (127, "", "powershell not available"))
+    assert isolation.PsWorker()("Get-Date") == (127, "", "powershell not available")
+    assert calls == ["Get-Date"]
+
+
+def test_warm_up_script_is_read_only():
+    for verb in ("Set-", "New-", "Remove-", "Disable-", "Enable-"):
+        assert f"{verb}NetFirewall" not in isolation.WARM_UP_PS.replace(
+            "Get-Command Set-NetFirewallProfile, New-NetFirewallRule, Remove-NetFirewallRule", "")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only (real powershell.exe)")
+def test_ps_worker_real_powershell_round_trip():
+    w = isolation.PsWorker()
+    try:
+        assert w("'a'; 'b'") == (0, "a\r\nb\r\n", "")
+        rc, out, err = w("$ErrorActionPreference='Stop'\nGet-Item 'C:/definitely/not/here'")
+        assert rc == 1 and "not" in err and "here" in err
+        assert w("$x = 1; $x + 1")[1].strip() == "2"  # worker still alive after an error
+        rc, _out, err = w("Start-Sleep 5", timeout=0.5)
+        assert rc == 124 and "timed out" in err and not w._alive()
+        assert w("'again'")[1].strip() == "again"  # a fresh worker after the timeout
+    finally:
+        w.close()
+
+
+def test_build_agent_uses_ps_worker_on_windows(monkeypatch):
+    monkeypatch.setattr(desk_agent.Allowlist, "from_file", classmethod(lambda cls, *a, **k: cls([])))
+    cfg = dict(desk_agent.DEFAULTS)
+    cfg["modules"] = []
+    agent = desk_agent.build_agent(cfg, "t")
+    want = isolation.PsWorker if sys.platform == "win32" else type(isolation.run_ps)
+    assert isinstance(agent.isolation.runner, want)

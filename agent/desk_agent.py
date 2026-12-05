@@ -350,7 +350,9 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
     agent.register_command("lock", cmd_lock)
     agent.register_command("suspend", _pid_cmd(lambda pid: procctl.suspend_pid(pid, os.getpid())))
     agent.register_command("resume", _pid_cmd(procctl.resume_pid))
-    iso = agent.isolation = isolation.Isolation(cfg["soc_ip"], host=cfg["host"])
+    # one warm powershell.exe for isolate/release/failsafe: a fresh one per script missed the 5 s deadline
+    runner = isolation.PsWorker() if sys.platform == "win32" else isolation.run_ps
+    iso = agent.isolation = isolation.Isolation(cfg["soc_ip"], host=cfg["host"], runner=runner)
     agent.register_command("isolate", iso.isolate)
     agent.register_command("release", iso.release)
     agent.add_ticker("failsafe", lambda: iso.failsafe_tick(cfg["isolation_failsafe_min"], agent.emit), 1.0)
@@ -381,6 +383,8 @@ def main(argv: list[str] | None = None) -> int:
     agent = build_agent(cfg, token)
     log.info("desk agent %s for %s -> %s, commands %s",
              AGENT_VERSION, agent.host, cfg["backend_ws"], agent.capabilities())
+    if isinstance(agent.isolation.runner, isolation.PsWorker):
+        threading.Thread(target=agent.isolation.runner.warm_up, name="ps-warm-up", daemon=True).start()
     try:
         asyncio.run(agent.run())
     except KeyboardInterrupt:
