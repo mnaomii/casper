@@ -3,9 +3,9 @@
 Usage (repo root):
     python tools/eval/label_session.py --scenario NAME [--dir recordings] [--no-record] [--port COM5 ...]
 
-Keys: 1 door, 2 desk, 3 workbench, 4 rack, 0 empty, i in, o out, q quit.
+Keys: 1 door, 2 desk, 3 workbench, 4 rack, 0 empty, i in, o out, t tailgate, f foil on, r foil removed, q quit.
 Output: ``<dir>/<NAME>-<HHMMSS>.labels.jsonl``, one ``{"t": <time.time()>, "label": ...}`` per line.
-Zone labels hold from that moment until the next zone label; ``in``/``out`` are point events.
+Zone labels hold from that moment until the next zone label; ``in``/``out`` are point events; so are ``tailgate`` (the next two crossings are two people on one badge), ``foil_on`` and ``foil_off`` (board wrapped / unwrapped in foil).
 Unless ``--no-record`` the raw serial lines go to ``<NAME>-<HHMMSS>.jsonl`` (same stem, same clock).
 """
 
@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 KEYMAP: dict[str, str] = {
     "1": "door", "2": "desk", "3": "workbench", "4": "rack", "0": "empty", "i": "in", "o": "out",
+    "t": "tailgate", "f": "foil_on", "r": "foil_off",
 }
 QUIT_KEY = "q"
 _SCENARIO_RE = re.compile(r"^[a-z0-9_-]+$")

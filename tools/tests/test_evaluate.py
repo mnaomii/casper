@@ -57,6 +57,21 @@ def test_in_out_recall(files):
     assert res["door"]["out"]["recall"] == 1.0, res["failures"]
 
 
+def test_new_point_event_labels_are_ignored(files):
+    d, _, cal = files
+    labels = [
+        {"t": START + 5, "label": "desk"},
+        {"t": START + 25, "label": "empty"},
+        {"t": START + 6, "label": "tailgate"},
+        {"t": START + 7, "label": "foil_on"},
+        {"t": START + 8, "label": "foil_off"},
+    ]
+    res = run(d, cal, "zone_desk", labels)
+    assert res["zone_accuracy"] == 1.0, res["failures"]
+    assert set(res["door"]) == {"in", "out"}
+    assert not any("tailgate" in f or "foil" in f for f in res["failures"])
+
+
 def test_wrong_labels_fail_honestly(files, tmp_path):
     d, _, cal = files
     res = run(d, cal, "zone_desk", [{"t": START + 5, "label": "rack"}])
