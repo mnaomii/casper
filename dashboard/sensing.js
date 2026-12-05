@@ -11,6 +11,11 @@ const MOCK = PARAMS.get("mock") === "1";
 const TOKEN = window.BVL_TOKEN || PARAMS.get("token") || "";
 
 let zOn = 5, zOff = 3;
+// From room.yaml (A1.14): device names instead of N0..N3, and only the links the room has (no 1-2 in the 2-board
+// layout: laptop and phone only transmit). Defaults until the config arrives (or with file:// / ?mock=1).
+let nodeNames = {};
+let roomLinks = null;
+let doorLink = "0-3";
 let wsState = MOCK ? "MOCK" : "connecting";
 let lastState = null;
 const samples = {};
@@ -88,7 +93,7 @@ function renderNodes(nodes) {
     const info = (nodes || {})[n] || {};
     box.className = info.online ? "node online" : "node";
     const rx = typeof info.rx_rate === "number" ? info.rx_rate.toFixed(0) : "-";
-    box.innerHTML = "<b>N" + n + "</b> " + (info.online ? "online" : "offline") + "<br>" +
+    box.innerHTML = "<b>" + nodeLabel(n) + "</b> " + (info.online ? "online" : "offline") + "<br>" +
       (info.chip || "?") + " fw " + (info.fw || "?") + " &middot; rx " + rx + "/s";
   });
 }
@@ -441,6 +446,34 @@ function initHeatmap() {
 }
 
 // ---------------------------------------------------------------- config
+function nodeLabel(n) { return nodeNames[n] || "N" + n; }
+
+function linkLabel(l) {
+  const [a, b] = l.split("-");
+  const name = nodeNames[a] && nodeNames[b] ? nodeNames[a] + " ↔ " + nodeNames[b] : l;
+  return l === doorLink ? name + " (door)" : name;
+}
+
+function applyRoomNames() {
+  LINKS.forEach((l) => {
+    const svg = el("chart-" + l);
+    const box = svg && svg.parentElement;
+    if (!box) return;
+    box.style.display = roomLinks && !roomLinks.includes(l) ? "none" : "";
+    const h = box.querySelector("h2");
+    if (h) { h.textContent = linkLabel(l); h.title = "link " + l; }
+  });
+  const sel = el("hm-link");
+  if (sel) {
+    Array.from(sel.options).forEach((o) => {
+      o.setAttribute("value", o.value);      // keep the link id as the value before the label changes
+      if (roomLinks && !roomLinks.includes(o.value)) { o.remove(); return; }
+      o.textContent = linkLabel(o.value);
+    });
+  }
+  renderNodes((lastState && lastState.nodes) || {});
+}
+
 function loadConfig() {
   if (location.protocol === "file:") return Promise.resolve();
   return fetch("/api/config/room").then((r) => (r.ok ? r.json() : null)).then((cfg) => {
@@ -450,6 +483,11 @@ function loadConfig() {
     const zones = (cfg && cfg.zones) || {};
     ZONES.forEach((z) => { if (zones[z] && zones[z].label) zoneLabels[z] = zones[z].label; });
     ZONES.forEach((z) => { const b = el("btn-zone-" + z); if (b) b.textContent = "Walk in " + zoneLabels[z] + " (20 s)"; });
+    const nodes = (cfg && cfg.nodes) || {};
+    Object.keys(nodes).forEach((n) => { if (nodes[n] && nodes[n].name) nodeNames[String(n)] = String(nodes[n].name); });
+    if (cfg && Array.isArray(cfg.links)) roomLinks = cfg.links.map(String);
+    if (cfg && cfg.door && cfg.door.link) doorLink = String(cfg.door.link);
+    applyRoomNames();
   }).catch(() => {});
 }
 
