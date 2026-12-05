@@ -18,6 +18,12 @@ door:
   refractory_s: 2.0            # ignore new door edges after an OUT
   tailgate_window_s: 8.0       # second IN window after an IN
   long_crossing_s: 2.5         # door link active longer than this => long_crossing=true
+  # Occupied room (A3.4b): someone inside keeps moving, so read a door-dominant episode by inside activity.
+  dominance: 2.0               # door z >= this x the strongest other link = "at the door"
+  dominant_min_s: 0.3          # ... for at least this long
+  compare_s: 2.0               # inside activity compared over this long before and after the episode
+  activity_ratio: 1.5          # after/before above this -> IN, below 1/this -> OUT
+  activity_min_delta: 3.0      # and the change in summed z must be at least this
 zones:
   door:  {label: "Entrance",          polygon: [[0,0],[1.5,1.5],[0,3]]}
   desk:  {label: "Desk (DESK-01)",    polygon: [[0,0],[3,0],[1.5,1.5]]}
