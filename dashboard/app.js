@@ -1,7 +1,8 @@
-import {store, onConnection} from "./js/store.js";
+import {store, onConnection, onState, onHello} from "./js/store.js";
 import {api} from "./js/api.js";
 import {connectWs} from "./js/ws.js";
 import {initTimeline} from "./js/timeline.js";
+import {initTopbar} from "./js/topbar.js";
 
 const toast = document.querySelector("#toast");
 let toastTimer;
@@ -13,8 +14,11 @@ const say = (t) => {
 
 onConnection((c) => {
   document.body.classList.toggle("online", c);
-  document.querySelector("#conn-status").textContent = c ? "online" : "offline";
+  initTopbar();
 });
+onState(initTopbar);
+onHello(initTopbar);
+initTopbar();
 initTimeline();
 connectWs();
 
