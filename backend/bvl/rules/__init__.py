@@ -5,6 +5,7 @@ import logging
 # (module, class), contract 13.1 order. Later rules: add your line in place.
 _RULE_TABLE = [
     ("tamper", "TamperRule"),             # A
+    ("usb_vs_body", "UsbVsBodyRule"),       # D
 ]
 
 RULES = []

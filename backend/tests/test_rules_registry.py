@@ -9,13 +9,14 @@ def _run(table=None):
     src = open(rules.__file__, encoding="utf-8").read()
     if table is not None:
         src = src.replace('("tamper", "TamperRule"),', ",".join(map(repr, table)) + ",")
+        src = src.replace('("usb_vs_body", "UsbVsBodyRule"),', "")
     ns = {}
     exec(compile(src, "registry", "exec"), ns)
     return ns
 
 
-def test_real_registry_loads_tamper():
-    assert [r.name for r in importlib.reload(rules).RULES] == ["tamper"]
+def test_real_registry_loads_tamper_and_usb():
+    assert [r.name for r in importlib.reload(rules).RULES] == ["tamper", "usb_vs_body"]
     assert rules.LOAD_ERRORS == {}
 
 
