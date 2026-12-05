@@ -43,7 +43,7 @@ main{padding:16px;min-width:0}
 #map-panel{flex:4 1 420px}
 #incident-col{flex:2 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .scroll-x{overflow-x:auto}
-#floor-map{display:block;width:100%;height:auto;max-height:calc(100vh - 300px)} /* whole room above the fold */
+#floor-map{display:block;width:100%;height:auto;max-height:calc(100vh - 330px)} /* whole room above the fold */
 #desk-card{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 #desk-status{color:var(--muted)}
 .desk-actions{margin-left:auto;display:flex;gap:8px}
@@ -122,19 +122,32 @@ main{padding:16px;min-width:0}
 #alert-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 #btn-alert-ack{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 /* B2.3 floor map (colour meanings change in B2.17) */
-#floor-map polygon{stroke:var(--line);stroke-width:2}
-#floor-map polygon[data-fill=empty]{fill:rgba(230,232,235,.03)}
-#floor-map polygon[data-fill=occupied]{fill:rgba(255,90,95,.35)}
+/* B2.17 live map: presence and motion in greys (map.js sets fill-opacity from zoneGlow); colour only for an open alert */
+#floor-map polygon{stroke:var(--line);stroke-width:2;fill:var(--text);transition:fill-opacity .2s,fill .2s,stroke .2s}
 #floor-map polygon[data-fill=presumed]{fill:url(#hatch)}
+#floor-map polygon[data-alert=medium]{fill:var(--med);stroke:var(--med)}
+#floor-map polygon[data-alert=high]{fill:var(--high);stroke:var(--high)}
+#floor-map polygon[data-alert=critical]{fill:var(--crit);stroke:var(--crit)}
+#motion-est{transition:transform .2s}
+#motion-est-ring{fill:rgba(230,232,235,.06);stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4}
+#motion-est .est-dot{fill:var(--text)}
+.est-label{fill:var(--text);font-size:12px;stroke:var(--panel);stroke-width:3px;paint-order:stroke}
+#map-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;padding:0;list-style:none;font-size:12px;color:var(--muted)}
+#map-legend li{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line)}
+.sw-motion{background:rgba(230,232,235,.33)}
+.sw-presumed{background:repeating-linear-gradient(45deg,#8b919a 0 2px,transparent 2px 6px)}
+.sw-alert{background:linear-gradient(90deg,var(--high) 50%,var(--crit) 50%);border:0}
+.sw-link{height:4px;border:0;border-radius:2px;background:var(--muted)}
+.sw-est{border-radius:50%;background:var(--text);box-shadow:0 0 0 3px rgba(139,145,154,.35);border:0}
 .zone-label{fill:var(--text);font-size:15px;text-anchor:middle;pointer-events:none}
 .door-label{fill:var(--text);font-size:14px;font-weight:700}
 .node-label{fill:var(--bg);font-size:14px;font-weight:700}
 .iso-label{fill:var(--high);font-size:14px;font-weight:700}
 .laptop-icon{font-size:26px}
-#floor-map [id^="link-"]{stroke:#3a3f47;stroke-linecap:round}
-#floor-map [data-state=ok]{stroke:var(--ok)}
-#floor-map [data-state=warn]{stroke:var(--med)}
-#floor-map [data-state=hot]{stroke:var(--crit)}
+#floor-map [id^="link-"]{stroke:#3a3f47;stroke-linecap:round;transition:stroke-width .2s,stroke .2s}
+#floor-map line[data-state=warn]{stroke:var(--muted)}
+#floor-map line[data-state=hot]{stroke:var(--text)}
 #floor-map circle[data-status=online]{fill:var(--ok)}
 #floor-map circle[data-status=offline]{fill:var(--crit)}
 #floor-map circle[data-status=unknown]{fill:#5b616b}
@@ -147,7 +160,7 @@ main{padding:16px;min-width:0}
 #occupancy.pulse{animation:occ-pulse .5s ease-in-out 3}
 @keyframes occ-pulse{50%{transform:scale(1.2)}}
 .csf-chip{cursor:pointer}
-@media (prefers-reduced-motion:reduce){#occupancy.pulse{animation:none}}
+@media (prefers-reduced-motion:reduce){#occupancy.pulse{animation:none}#floor-map *{transition:none!important}}
 #csf-popover{position:absolute;z-index:20;max-width:420px;padding:8px 12px;background:var(--raised);border:1px solid var(--line);border-radius:8px;font-size:13px}
 .setup select,.setup input{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 button:disabled{opacity:.5;cursor:wait}

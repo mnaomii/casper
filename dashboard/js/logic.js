@@ -81,6 +81,39 @@ export const agentLook = (a) => ({locked: !!a?.locked, isolated: !!a?.isolated, 
 
 export const isFreshDoorEvent = (ev, nowSec) => ev.type === "door.cross" && nowSec - ev.ts <= 5;
 
+// --- B2.17 Live map ---
+export const FADE_S = 10;
+// 0..1 brightness of a zone: fresh motion is brightest, fades over FADE_S; an occupied zone keeps a floor.
+export function zoneGlow(z, nowSec) {
+  const age = z?.last_motion == null ? Infinity : nowSec - z.last_motion;
+  const recent = Math.max(0, Math.min(1, 1 - age / FADE_S));
+  return z?.occupied ? 0.4 + 0.6 * recent : 0.4 * recent;
+}
+// zone -> worst severity among open (unacknowledged) alerts that name it.
+export function alertZones(events) {
+  const acked = ackedIds(events), out = {};
+  for (const e of events) {
+    if (!String(e.type).startsWith("alert.") || !e.zone || acked.has(e.id)) continue;
+    if (severityRank(e.severity) > severityRank(out[e.zone])) out[e.zone] = e.severity;
+  }
+  return out;
+}
+// Display only, rules never use it: z-weighted mean of the link midpoints (metres) and the weighted spread
+// around it for the uncertainty ring. null when no link is above the noise floor.
+export function motionCentre(links, nodes, zFloor = 2) {
+  const pts = [];
+  for (const [id, v] of Object.entries(links || {})) {
+    const [a, b] = id.split("-").map((n) => nodes[n]?.pos);
+    const w = (v?.z ?? 0) - zFloor;
+    if (w > 0 && a && b) pts.push({w, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2});
+  }
+  const sum = pts.reduce((s, p) => s + p.w, 0);
+  if (sum < 1) return null;
+  const x = pts.reduce((s, p) => s + p.w * p.x, 0) / sum, y = pts.reduce((s, p) => s + p.w * p.y, 0) / sum;
+  const spread = Math.sqrt(pts.reduce((s, p) => s + p.w * ((p.x - x) ** 2 + (p.y - y) ** 2), 0) / sum);
+  return {pos: [x, y], spread};
+}
+
 // --- B2.16 Live tab ---
 // An ack is a response.ack event whose related ids are the alerts it acknowledges, so every dashboard agrees.
 export const ackedIds = (events) => new Set(events.filter((e) => e.type === "response.ack").flatMap((e) => e.related || []));
