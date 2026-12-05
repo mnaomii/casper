@@ -47,3 +47,19 @@ jobs:
       - run: python tools/ci/check_dashboard.py
       - run: find dashboard -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
       - run: node --test dashboard/tests
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: .env must not be tracked
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo ".env is tracked by git"; exit 1; fi
+      - name: gitleaks
+        run: |
+          curl -sSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          tar -xzf gitleaks.tgz gitleaks
+          ./gitleaks detect --source . --no-banner --redact --verbose

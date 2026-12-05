@@ -4,6 +4,9 @@ set -euo pipefail
 PY="${PYTHON:-python3}"
 cd "$(dirname "$0")/.."
 
+echo "== .env not tracked"
+if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo ".env is tracked by git"; exit 1; fi
+
 echo "== pytest"
 "$PY" -m pytest
 

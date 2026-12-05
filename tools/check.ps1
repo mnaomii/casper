@@ -11,6 +11,10 @@ function Stop-OnFail($what) {
     if ($LASTEXITCODE -ne 0) { Write-Host "FAILED: $what"; exit 1 }
 }
 
+Write-Host "== .env not tracked"
+git ls-files --error-unmatch .env 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) { Write-Host ".env is tracked by git"; exit 1 }
+
 Write-Host "== pytest"
 & $py -m pytest
 Stop-OnFail "pytest"
