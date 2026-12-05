@@ -129,3 +129,11 @@ def test_foil_rows_dropped():
     assert bd.label_at(states, 3.0, 1.0) is not None
     assert bd.label_at(states, 5.0, 1.0) is None
     assert bd.label_at(states, 7.0, 1.0) is not None
+
+
+def test_badge_and_point_events_are_ignored():
+    base = [{"t": 1, "label": "empty"}]
+    extra = base + [{"t": 3, "label": "badge"}, {"t": 4, "label": "tailgate"}, {"t": 5, "label": "in"}]
+    assert bd.label_states(extra) == bd.label_states(base)
+    row = bd.label_at(bd.label_states(extra), 9.0, 1.0)
+    assert row == {"presence": 0, "zone": -1, "count": 0, "still": 0}

@@ -33,8 +33,28 @@ It records the raw serial lines and the key presses with the same clock. `q` end
 | `5` `6` `7` | count 0 / 1 / 2+ people inside | the next count key |
 | `s` / `d` | someone starts / stops keeping still | the other key |
 | `i` `o` `t` `f` `r` | in, out, tailgate, foil on, foil removed | point events |
+| `b` | badge tap (see below) | point event |
 
 Press the key **at the moment** the situation changes, e.g. when the walker crosses into the zone. A zone key with nobody counted sets the count to 1 by itself. With 2+ people, press `7`; the zone keys then don't matter, because the zone model trains on one-person rows only.
+
+## Badge taps (key b)
+- Press `b` when an authorised walker would swipe a badge at the reader.
+- That is 0-5 s before they cross the door.
+- It is a point event: it writes the label `badge` and changes no zone or count.
+- The dataset builder ignores it, so it is safe to press in any session.
+
+## Overnight empty room (unattended)
+Leave an empty room recording overnight for extra empty data. No keyboard is needed:
+```powershell
+.venv\Scripts\python.exe tools\eval\label_session.py --scenario ml-night-empty --unattended --label 0 --hours 8
+```
+- Run it last, after the evening sessions, with the layout unchanged.
+- **Nobody enters the room** while it runs.
+- It writes `empty` (which also means count 0) at the start of every segment.
+- A new raw file and labels file start every hour (`--segment-min 60`), so a crash loses at most one hour.
+- Each hourly file is its own session for leave-one-session-out evaluation.
+- It stops by itself after `--hours`. Ctrl+C also stops it.
+- In the morning: check that there are about 8 `ml-night-empty-*.jsonl` files, each with a `.labels.jsonl`. Copy them to the team drive with the other recordings and add them with `--session` (or use one as `--empty`). Never commit them.
 
 ## 3. Sessions
 
