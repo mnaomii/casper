@@ -6,7 +6,7 @@ Filled in by hand during setup (cards A0.1, A0.4, A1.10, A4.3, A7.4). Empty cell
 
 | Label | Chip | Flash/PSRAM | USB bridge (CP210x/CH340/native) | MAC | COM port | Notes |
 |---|---|---|---|---|---|---|
-| N0 |  |  |  |  |  |  |
+| N0 | ESP32-D0WD-V3 (rev v3) | 4 MB flash / PSRAM not checked | CH340 (Arduino Uno used as USB-serial bridge, Uno RESET held to GND) | 68:09:47:9a:a2:84 | COM4 | ESP32-CAM board, the only ESP32 at the hackathon. Flash: IO0 to GND, press RST. Runs ext mode (`BVL_EXT_TX_MODE=y`) with a phone hotspot and laptops as transmitters. |
 | N1 |  |  |  |  |  |  |
 | N2 |  |  |  |  |  |  |
 | N3 |  |  |  |  |  |  |
@@ -16,8 +16,8 @@ The 4 square boards (N0..N3) must be identical chips; if they are mixed, say so 
 
 ## Cables and hub
 
-- USB data cables (2 to 3 m, data-capable): count, lengths:
-- USB hub: model, powered yes/no:
+- USB data cables (2 to 3 m, data-capable): count, lengths: 1 USB-B cable (Arduino Uno to laptop), about 1 m; the ESP32-CAM is wired to the Uno with jumper wires (5V, GND, U0TXD, U0RXD, IO0).
+- USB hub: model, powered yes/no: none (one board only).
 
 ## Delivery option
 
@@ -49,7 +49,7 @@ Filled by A7.4 (real prices only; anything without a link or receipt is marked `
 
 Read from `espressif/esp-csi` `examples/get-started/csi_send` and `csi_recv` (master `8633d67152`, 2026-04-22). Items marked HUMAN need the real run (card A0.4 steps 1-4).
 
-- **ESP-IDF version used:** HUMAN (install v5.3 or v5.4; the examples declare `idf >= 4.4.1`).
+- **ESP-IDF version used:** v5.4.5 (`idf.py --version` prints `ESP-IDF v5.4.5`; the examples declare `idf >= 4.4.1`).
 - **Chip:** HUMAN (from `## Boards`).
 - **PHY-rate API used by `csi_send`:** `esp_now_set_peer_rate_config(peer_addr, &(esp_now_rate_config_t){.phymode, .rate = WIFI_PHY_RATE_MCS0_LGI, .ersu = false, .dcm = false})`, called right after `esp_now_add_peer`. The example uses `WIFI_PHY_MODE_HT40`; our firmware uses `WIFI_PHY_MODE_HT20` (card A1.3).
   - The function exists in ESP-IDF v5.3, v5.4 and v5.5 (checked in the `esp_now.h` headers). `esp_wifi_config_espnow_rate` is deprecated since then.
