@@ -3,9 +3,12 @@
 Usage (repo root):
     python tools/eval/label_session.py --scenario NAME [--dir recordings] [--no-record] [--port COM5 ...]
 
-Keys: 1 door, 2 desk, 3 workbench, 4 rack, 0 empty, i in, o out, t tailgate, f foil on, r foil removed, q quit.
+Keys: 1 door, 2 desk, 3 workbench, 4 rack, 0 empty, i in, o out, t tailgate, f foil on, r foil removed,
+5 count0, 6 count1, 7 count2plus, s still on, d still off, q quit.
 Output: ``<dir>/<NAME>-<HHMMSS>.labels.jsonl``, one ``{"t": <time.time()>, "label": ...}`` per line.
 Zone labels hold from that moment until the next zone label; ``in``/``out`` are point events; so are ``tailgate`` (the next two crossings are two people on one badge), ``foil_on`` and ``foil_off`` (board wrapped / unwrapped in foil).
+Count labels (ML2, #368) hold like zone labels: ``count0`` / ``count1`` / ``count2plus`` people inside until the
+next count key (``0`` empty also means ``count0``). ``still_on`` / ``still_off`` mark someone keeping still.
 Unless ``--no-record`` the raw serial lines go to ``<NAME>-<HHMMSS>.jsonl`` (same stem, same clock).
 """
 
@@ -25,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 KEYMAP: dict[str, str] = {
     "1": "door", "2": "desk", "3": "workbench", "4": "rack", "0": "empty", "i": "in", "o": "out",
     "t": "tailgate", "f": "foil_on", "r": "foil_off",
+    "5": "count0", "6": "count1", "7": "count2plus", "s": "still_on", "d": "still_off",
 }
 QUIT_KEY = "q"
 _SCENARIO_RE = re.compile(r"^[a-z0-9_-]+$")
