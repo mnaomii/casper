@@ -49,6 +49,13 @@
       <section id="map-panel" class="card" aria-labelledby="map-heading">
         <h2 id="map-heading">Room</h2>
         <svg id="floor-map" viewBox="0 0 800 600" role="img" aria-label="Room map: zones, sensor links and nodes"></svg>
+        <ul id="map-legend" aria-label="Map legend">
+          <li><span class="sw sw-motion"></span>Motion, fades over 10 s</li>
+          <li><span class="sw sw-presumed"></span>Presumed: still there, nobody left</li>
+          <li><span class="sw sw-alert"></span>Zone in an open alert</li>
+          <li><span class="sw sw-link"></span>Link disturbance: thicker is stronger</li>
+          <li id="legend-est"><span class="sw sw-est"></span>Estimated motion centre (display only)</li>
+        </ul>
       </section>
       <aside id="incident-col">
         <div id="alert-card"><h2 id="alert-title">No active alert</h2></div>

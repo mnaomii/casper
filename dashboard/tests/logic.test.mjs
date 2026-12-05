@@ -127,3 +127,28 @@ test("liveKpis", () => {
   assert.deepEqual(liveKpis([], null, 0).sensing, {value: "—", sub: "nodes online · sensing —"});
   assert.equal(liveKpis([], null, 0).alerts.sev, "");
 });
+
+import {zoneGlow, alertZones, motionCentre, DEFAULT_ROOM} from "../js/logic.js";
+test("zoneGlow fades over 10 s; occupied keeps a floor", () => {
+  assert.equal(zoneGlow({occupied: true, last_motion: 100}, 100), 1);
+  assert.equal(zoneGlow({occupied: true, last_motion: 100}, 200), 0.4);
+  assert.equal(zoneGlow({occupied: false, last_motion: 100}, 105), 0.2);
+  assert.equal(zoneGlow({occupied: false, last_motion: 100}, 111), 0);
+  assert.equal(zoneGlow(undefined, 0), 0);
+});
+test("alertZones: worst open alert per zone, acked alerts drop out", () => {
+  const evs = [{id: "a", type: "alert.tailgate", severity: "high", zone: "door"},
+    {id: "b", type: "alert.ghost", severity: "critical", zone: "door"},
+    {id: "c", type: "alert.linger", severity: "medium", zone: "rack"},
+    {id: "d", type: "alert.deauth_flood", severity: "high", zone: null},
+    {id: "k", type: "response.ack", related: ["b"]}];
+  assert.deepEqual(alertZones(evs), {door: "high", rack: "medium"});
+});
+test("motionCentre: z-weighted link midpoints, null below the noise floor", () => {
+  const n = DEFAULT_ROOM.nodes;
+  assert.equal(motionCentre({}, n), null);
+  assert.equal(motionCentre({"0-1": {z: 2.5}}, n), null);
+  assert.deepEqual(motionCentre({"0-1": {z: 5}}, n), {pos: [1.5, 0], spread: 0});
+  const c = motionCentre({"0-1": {z: 5}, "2-3": {z: 5}, "0-2": {z: 1}}, n);
+  assert.deepEqual(c, {pos: [1.5, 1.5], spread: 1.5});
+});

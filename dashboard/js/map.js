@@ -1,6 +1,9 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook} from "./logic.js";
+import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre} from "./logic.js";
+
+// Accuracy gate (#337): set false if the recorded median error of the estimate is above ~0.75 m.
+const SHOW_ESTIMATE = true;
 
 const NS = "http://www.w3.org/2000/svg";
 const $ = (s) => document.querySelector(s);
@@ -16,8 +19,8 @@ function build(svg, cfg) {
   svg.setAttribute("viewBox", "0 0 460 460");
   svg.replaceChildren();
   const hatch = s("pattern", {id: "hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"});
-  hatch.append(s("rect", {width: 8, height: 8, fill: "rgba(255,82,82,.12)"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#ff5252", "stroke-width": 3}));
-  svg.append(s("defs", {}), s("rect", {x: 80, y: 80, width: 300, height: 300, fill: "none", stroke: "#3a4a5a"}));
+  hatch.append(s("rect", {width: 8, height: 8, fill: "rgba(230,232,235,.06)"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#8b919a", "stroke-width": 2}));
+  svg.append(s("defs", {}), s("rect", {x: 80, y: 80, width: 300, height: 300, fill: "none", stroke: "#3a3f47"}));
   svg.firstChild.append(hatch);
   const labels = [];
   for (const [id, z] of Object.entries(cfg.zones)) {
@@ -38,6 +41,10 @@ function build(svg, cfg) {
     svg.append(s("line", {id: `link-${l}`, x1: a[0], y1: a[1], x2: b[0], y2: b[1], "data-state": "none", "stroke-width": 2}));
   }
   svg.append(...labels);
+  const est = s("g", {id: "motion-est", display: "none"});
+  est.append(s("circle", {id: "motion-est-ring", r: 30}), s("circle", {class: "est-dot", r: 7}),
+    s("text", {class: "est-label", y: 26, "text-anchor": "middle"}, "estimated"));
+  svg.append(est);
   const [dy1, dy2] = [toPx([0, side / 3], side)[1], toPx([0, (2 * side) / 3], side)[1]];
   svg.append(s("line", {id: "door-marker", x1: 80, y1: dy1, x2: 80, y2: dy2, stroke: "#ffffff", "stroke-width": 8}),
     s("text", {class: "door-label", x: 70, y: (dy1 + dy2) / 2, "text-anchor": "end"}, "DOOR"));
@@ -51,7 +58,13 @@ function build(svg, cfg) {
 function draw(cfg) {
   const st = store.state;
   if (!st) return;
-  for (const id of Object.keys(cfg.zones)) $(`#zone-${id}`).dataset.fill = zoneFill(st.zones?.[id]);
+  const now = st.ts ?? Date.now() / 1000, alerts = alertZones(store.events);
+  for (const id of Object.keys(cfg.zones)) {
+    const z = st.zones?.[id], p = $(`#zone-${id}`), glow = zoneGlow(z, now);
+    p.dataset.fill = zoneFill(z);
+    p.dataset.alert = alerts[id] ?? "";
+    p.style.fillOpacity = alerts[id] ? 0.35 + 0.3 * glow : p.dataset.fill === "presumed" ? 1 : 0.03 + 0.3 * glow;
+  }
   const hasNodes = Object.keys(st.nodes || {}).length > 0;
   for (const n of Object.keys(cfg.nodes)) {
     $(`#node-${n}`).dataset.status = !hasNodes ? "unknown" : st.nodes[n]?.online ? "online" : "offline";
@@ -59,7 +72,16 @@ function draw(cfg) {
   for (const l of cfg.links) {
     const ln = $(`#link-${l}`), v = st.links?.[l];
     ln.dataset.state = linkState(v);
-    ln.setAttribute("stroke-width", 2 + Math.min(v?.z ?? 0, 10) * 0.8);
+    ln.style.strokeWidth = 2 + Math.min(v?.z ?? 0, 10) * 0.8;
+  }
+  const side = cfg.room?.side_m || 3;
+  const c = SHOW_ESTIMATE && (st.sensing === "ok" || st.sensing === "replay") ? motionCentre(st.links, cfg.nodes) : null;
+  const est = $("#motion-est");
+  est.setAttribute("display", c ? "inline" : "none");
+  if (c) {
+    const [x, y] = toPx(c.pos, side);
+    est.style.transform = `translate(${x}px, ${y}px)`;
+    $("#motion-est-ring").setAttribute("r", Math.max(c.spread, 0.3) * (300 / side));
   }
   const host = "DESK-01";
   const look = agentLook(st.agents?.[host]);
@@ -73,6 +95,7 @@ export async function initMap() {
   try { cfg = await api("/api/config/room"); } catch { /* 404 or offline: use defaults */ }
   if (!cfg?.zones || !cfg?.nodes || !cfg?.links) cfg = DEFAULT_ROOM;
   build($("#floor-map"), cfg);
+  $("#legend-est").hidden = !SHOW_ESTIMATE;
   onState(() => draw(cfg));
   draw(cfg);
 }
