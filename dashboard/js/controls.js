@@ -1,6 +1,6 @@
 import {store, onEvent, onState, onHello} from "./store.js";
 import {api} from "./api.js";
-import {scanProgress} from "./logic.js";
+import {scanBanner} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 export const confirmAction = (message) => window.confirm(message);
@@ -35,7 +35,7 @@ export function initControls(say) {
     $("#scan-row").hidden = !sc;
     $("#btn-scan-ref").disabled = $("#btn-scan-cur").disabled = on;
     $("#btn-scan-stop").disabled = !on;
-    $("#scan-progress").textContent = scanProgress(sc);
+    $("#scan-progress").textContent = scanBanner(sc);
   };
   onState(showScan);
   showScan();

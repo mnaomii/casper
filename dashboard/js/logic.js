@@ -302,10 +302,10 @@ export function heatRects(image, sideM, minV = 0.15) {
 }
 export const spotClass = (ok) => (ok === true ? "ok" : ok === false ? "missed" : "pending");
 export function scanBanner(sc) {
-  if (!sc?.active || !sc.spot) return null;
+  if (!sc?.active || !sc.spot) return "";
   const t = Math.ceil(sc.remaining_s ?? 0), l = sc.spot.label;
-  return {text: sc.phase === "capture" ? `Measuring ${l} · ${t} s` : `Place phone at ${l} · ${t} s`, count: `${sc.done}/${sc.total}`};
+  return `${sc.phase === "capture" ? `Measuring ${l}` : `Place phone at ${l}`} · ${t} s · ${sc.done}/${sc.total}`;
 }
-export const scanProgress = (sc) => (sc?.active && sc.spot ? `Scanning ${sc.spot.label} · ${sc.done}/${sc.total}` : "");
-export const scanCaption = (img) => !img ? "" :
-  `Wi-Fi obstacle estimate · proof of concept · ${img.mode === "model" ? "one scan, noisier" : "two scans"}${img.lines != null ? ` · ${img.lines} lines` : ""}`;
+// max_db = largest per-line signal drop; the backend sends peak null (all zeros) below cfg.scan.min_db
+export const scanCaption = (img, minDb = 3) => !img ? "" : !img.peak ? `Wi-Fi obstacle estimate · no change above ${minDb} dB` :
+  `Wi-Fi obstacle estimate · proof of concept · ${img.mode === "model" ? "one scan, noisier" : "two scans"} · strongest drop ${img.max_db.toFixed(1)} dB`;

@@ -231,10 +231,9 @@ tr.check-bad{cursor:pointer}
 
 /* A1.16b scan layer: cool cyan, never orange/red (those mean an open alert) */
 .scan-heat{fill:var(--scan)}
-.scan-cap,.scan-banner,.scan-count,.scan-spot-label,.obj-label{font-size:12px}
+.scan-cap,.scan-banner,.scan-spot-label,.obj-label{font-size:12px}
 .scan-cap{fill:var(--muted)}
 .scan-banner{fill:var(--scan);font-size:15px;font-weight:600}
-.scan-count{fill:var(--muted)}
 .scan-peak,.scan-ring,.scan-ray{stroke:var(--scan);fill:none;stroke-width:2}
 .scan-ray{stroke-width:1;opacity:.6}
 .scan-spot-label{fill:var(--scan)}
