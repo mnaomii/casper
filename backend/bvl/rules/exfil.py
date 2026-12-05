@@ -60,10 +60,6 @@ class ExfilRule(Rule):
             return
 
         pid = d.get("pid")
-        if isinstance(pid, int) and not isinstance(pid, bool):  # suspend first, then isolate
-            ctx.command(host, "suspend", {"pid": pid}, reason="exfiltration")
-        ctx.command(host, "isolate", None, reason="exfiltration")
-
         process = d.get("process") or "unknown process"
         bytes_total = d.get("bytes_total") or 0
         dest = f"{d.get('remote_ip')}:{d.get('remote_port')}"
@@ -77,3 +73,7 @@ class ExfilRule(Rule):
             data={"classification": cls, "pid": pid, "process": process, "remote_ip": d.get("remote_ip"),
                   "remote_port": d.get("remote_port"), "bytes_total": bytes_total, "rate_bps": d.get("rate_bps")},
             related=[ev["id"]])
+        # Alert first so the timeline reads alert -> suspend -> isolate (C3.5); the gap is microseconds.
+        if isinstance(pid, int) and not isinstance(pid, bool):  # suspend first, then isolate
+            ctx.command(host, "suspend", {"pid": pid}, reason="exfiltration")
+        ctx.command(host, "isolate", None, reason="exfiltration")
