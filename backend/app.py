@@ -12,6 +12,7 @@ from bvl.core.api import build_router
 from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
 from bvl.core.ingest_glue import IngestGlue
+from bvl.core.recorder import Recorder
 from bvl.core.runtime import Runtime
 from bvl.core.enrich import make_body_check_enricher
 from bvl.core.state import RoomState
@@ -62,6 +63,8 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     bus.add_listener(state.apply_event)
     rt = Runtime(root=root or repo_root(), token=env["BVL_TOKEN"], salt=env["BVL_SALT"] or "", room_cfg=room_cfg,
                  hosts_cfg=hosts_cfg, rules_cfg=rules_cfg, bus=bus, state=state)
+    rt.recorder = Recorder(rt.root / "data")
+    bus.attach_recorder(rt.recorder)
     rt.hub = AgentHub(rt)
     try:
         from bvl.sensing.engine import SensingEngine
@@ -78,6 +81,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        rt.recorder.close()
 
     app = FastAPI(lifespan=lifespan)
     app.state.rt = rt
