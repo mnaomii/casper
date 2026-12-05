@@ -177,3 +177,54 @@ def test_stop_is_fast(loop):
     t0 = time.monotonic()
     src.stop()
     assert time.monotonic() - t0 < 2.0
+
+
+def test_relay_hub_port_is_node0_and_forwards(loop):
+    # A1.11 relay mode: node 0's port also carries lines of nodes 1..3.
+    rig, got = Rig(), []
+    rig.add("COM5", FakeSerial([b"CSI,2,1,1,1,1,1,1,1,1,1,1,1,1,0,\n",
+                                b"HB,0,1,1,1,1,1,1,11,esp32,0.1.0\n",
+                                b"CSI,3,1,1,1,1,1,1,1,1,1,1,1,1,0,\n",
+                                b"CSI,1,1,1,1,1,1,1,1,1,1,1,1,1,0,\n"]))
+    src = _source(loop, rig, got)
+    src.start()
+    _run(loop, 0.3)
+    assert src.node_for_port("COM5") == 0
+    assert src.send_to_node(0, "PING") is True
+    assert src.send_to_node(2, "RATE 20") is True
+    assert src.send_to_node(3, "PING\n") is True
+    assert src.send_to_node(4, "PING") is False      # never heard
+    src.stop()
+    assert rig.fakes["COM5"].written == [b"PING\n", b"TO 2 RATE 20\n", b"TO 3 PING\n"]
+
+
+def test_direct_port_wins_over_relay(loop):
+    # Node 2 on its own USB port gets commands directly, not via the hub.
+    rig, got = Rig(), []
+    rig.add("COM5", FakeSerial([b"HB,0,1,1,1,1,1,1,11,esp32,0.1.0\n", b"CSI,2,1,1,1,1,1,1,1,1,1,1,1,1,0,\n"]))
+    rig.add("COM7", FakeSerial([b"HB,2,1,1,1,1,1,1,11,esp32,0.1.0\n"]))
+    src = _source(loop, rig, got)
+    src.start()
+    _run(loop, 0.3)
+    assert src.send_to_node(2, "PING") is True
+    src.stop()
+    assert rig.fakes["COM7"].written == [b"PING\n"]
+    assert rig.fakes["COM5"].written == []
+
+
+def test_node_id_change_after_window(loop, monkeypatch):
+    # After `ID 2` on a board that was node 0, the old id expires after NODE_WINDOW_S.
+    import bvl.ingest.serial_source as ss
+    monkeypatch.setattr(ss, "NODE_WINDOW_S", 0.1)
+    fake = FakeSerial([b"HB,0,1,1,1,1,1,1,11,esp32,0.1.0\n"])
+    rig, got = Rig(), []
+    rig.add("COM5", fake)
+    src = _source(loop, rig, got)
+    src.start()
+    _run(loop, 0.2)
+    assert src.node_for_port("COM5") == 0
+    time.sleep(0.15)
+    fake.q.put(b"HB,2,1,1,1,1,1,1,11,esp32,0.1.0\n")
+    _run(loop, 0.2)
+    src.stop()
+    assert src.node_for_port("COM5") == 2

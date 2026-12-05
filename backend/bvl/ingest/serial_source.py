@@ -7,6 +7,12 @@ unplugged) is closed and its thread ends; the discovery thread reopens it
 when it shows up again. Boards are identified by the ``node`` field of their
 lines, never by COM number (contract §10.1).
 
+Relay mode (card A1.11): one USB board (node 0) re-emits the lines of nodes 1..3,
+so one port carries several node ids. A port counts as the smallest node id it
+reported in the last ``NODE_WINDOW_S`` seconds (node 0 for the relay hub), and
+``send_to_node(n, cmd)`` for a node that is only relayed writes ``TO <n> <cmd>``
+to the hub, which forwards it over ESP-NOW.
+
 HUMAN check (run from ``backend/``)::
 
     python -m bvl.ingest.serial_source --seconds 10 [--port COM5]
@@ -29,6 +35,7 @@ log = logging.getLogger("bvl.serial")
 ESP_VIDS = {0x10C4, 0x1A86, 0x303A, 0x0403}   # CP210x, CH340, Espressif native, FTDI
 
 _NODE_PREFIXES = ("CSI,", "HB,", "BADGE,")
+NODE_WINDOW_S = 10.0    # a node id not seen on a port for this long is forgotten (e.g. after `ID`)
 
 
 class _Port:
@@ -37,6 +44,7 @@ class _Port:
         self.ser = ser
         self.open = True
         self.node: int | None = None
+        self.seen: dict[int, float] = {}    # node id -> last monotonic time seen on this port
         self.lines = 0
         self.lock = threading.Lock()
         self.thread: threading.Thread | None = None
@@ -88,8 +96,14 @@ class SerialSource:
 
     def send_to_node(self, node: int, cmd: str) -> bool:
         with self._ports_lock:
-            ports = [p for p in self._ports.values() if p.open and p.node == node]
-        return any(self._write(p, cmd) for p in ports)
+            ports = [p for p in self._ports.values() if p.open]
+        direct = [p for p in ports if p.node == node]
+        if direct:
+            return any(self._write(p, cmd) for p in direct)
+        # Relay mode: the node is only heard through a hub (node 0); the hub forwards `TO <n> <cmd>`.
+        now = time.monotonic()
+        relayed = [p for p in ports if p.node == 0 and now - p.seen.get(node, -1e9) <= NODE_WINDOW_S]
+        return any(self._write(p, f"TO {node} {cmd.strip()}") for p in relayed)
 
     def node_for_port(self, port: str) -> int | None:
         p = self._ports.get(port)
@@ -148,6 +162,7 @@ class SerialSource:
         if previous is not None:
             p.lines = previous.lines
             p.node = previous.node
+            p.seen = dict(previous.seen)
         p.thread = threading.Thread(target=self._read_loop, args=(p,), name=f"bvl-serial-{device}", daemon=True)
         with self._ports_lock:
             self._ports[device] = p
@@ -171,10 +186,15 @@ class SerialSource:
             node = int(parts[1])
         except ValueError:
             return
+        now = time.monotonic()
+        p.seen[node] = now
         if node != p.node:
-            if p.node is not None:
-                log.info("%s now reports node %d (was %d)", p.device, node, p.node)
-            p.node = node
+            p.seen = {n: t for n, t in p.seen.items() if now - t <= NODE_WINDOW_S}
+            best = min(p.seen)
+            if best != p.node:
+                if p.node is not None:
+                    log.info("%s now reports node %d (was %d)", p.device, best, p.node)
+                p.node = best
 
     def _read_loop(self, p: _Port) -> None:
         while not self._stop.is_set() and p.open:
