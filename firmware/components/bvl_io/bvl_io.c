@@ -345,6 +345,7 @@ static esp_err_t console_driver_init(void)
 {
 #if defined(BVL_CONSOLE_USB_JTAG)
     usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    cfg.tx_buffer_size = 4096;      // default 256 < one CSI line (~310 chars): the ringbuffer refuses it
     return usb_serial_jtag_driver_install(&cfg);
 #elif defined(BVL_CONSOLE_UART)
     if (uart_is_driver_installed(BVL_UART_NUM)) {

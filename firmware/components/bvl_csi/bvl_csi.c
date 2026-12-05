@@ -154,7 +154,7 @@ static void on_csi(void *ctx, wifi_csi_info_t *info)
     bool ext = false;
 #if CONFIG_BVL_EXT_TX_MODE
     if (src < 0) {
-        src = bvl_ext_src_for_mac(info->mac, info->rx_ctrl.timestamp);
+        src = bvl_ext_src_for_mac(info->mac, esp_timer_get_time());   // rx_ctrl.timestamp is not usable on C6
         if (src == -2) {
             return;                 // external transmitter over its line-rate cap
         }
@@ -328,7 +328,7 @@ static esp_err_t csi_start(void)
 #elif CONFIG_IDF_TARGET_ESP32C6
     wifi_csi_config_t csi = {
         .enable = true,
-        .acquire_csi_legacy = false,
+        .acquire_csi_legacy = true,
         .acquire_csi_ht20 = true,
         .acquire_csi_ht40 = true,
         .acquire_csi_su = true,
@@ -502,6 +502,11 @@ esp_err_t bvl_csi_start(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);
+#if CONFIG_IDF_TARGET_ESP32C6
+    // As esp-csi csi_recv: with 802.11ax enabled the C6 gives almost no CSI. Keep b/g/n so legacy frames from
+    // phones / laptops (ext mode) and our HT20 probes still produce CSI.
+    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
+#endif
     esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
     s_channel = load_channel();              // NVS set by CH (A1.8), else Kconfig default; bvl_io_start inits NVS
     err = esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
