@@ -31,6 +31,7 @@ class Runtime:
     recorder: "Recorder | None" = None  # B1.8
     sensing: object | None = None  # A's SensingEngine or None
     ingest: "IngestGlue | None" = None
+    intruder: object | None = None  # ML9 IntruderAdvisor, only when ml_intruder.mode is shadow
     loop: asyncio.AbstractEventLoop | None = None
 
     def emit(self, ev: dict) -> dict:
