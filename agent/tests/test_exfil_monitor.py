@@ -250,3 +250,148 @@ def test_exfil_ticker_registered(monkeypatch):
     cfg["modules"] = []
     agent = desk_agent.build_agent(cfg, "t")
     assert agent._tickers["exfil"][1] == 1.0
+
+
+# ---- C1.12 findings on DESK-01: io counters miss socket bytes, loopback/self, allowlisted upload ----
+class EStatsSources(FakeSources):
+    """FakeSources plus per-connection bytes sent (Windows TCP extended statistics)."""
+
+    def __init__(self):
+        super().__init__()
+        self.conn_out: dict[tuple, int] = {}
+        self.estats = True
+
+    def conn_bytes_out(self, conns):
+        if not self.estats:
+            return None
+        return {c.key: self.conn_out[c.key] for c in conns if c.key in self.conn_out}
+
+
+class ERig(Rig):
+    def __init__(self, allow=(SOC + "/32",), self_pid=777):
+        self.src, self.clock, self.events = EStatsSources(), Clock(), []
+        self.mon = ExfilMonitor("DESK-01", CFG, Allowlist([{"cidr": c} for c in allow]), self.events.append,
+                                sources=self.src, clock=self.clock, self_pid=self_pid)
+
+    def conn(self, pid, ip, port, lport):
+        c = Conn(pid, ip, port, "172.21.80.253", lport)
+        self.src.conns.append(c)
+        self.src.conn_out.setdefault(c.key, 0)
+        return c
+
+    def tick(self, upload, per_conn=None, per_pid_io=None):
+        for c, n in (per_conn or {}).items():
+            self.src.conn_out[c.key] += n
+        self.second(upload, per_pid_io)
+
+
+def test_estats_names_the_uploader_not_the_busiest_disk_process():
+    """DESK-01: Defender (high file I/O, idle HTTPS connection) was blamed instead of exfil.py."""
+    rig = ERig()
+    rig.proc(3936, name="MsMpEng.exe")
+    rig.proc(10988, name="svchost.exe")
+    rig.proc(6828)
+    defender = rig.conn(3936, "48.209.109.54", 443, 50001)
+    rig.conn(10988, "104.76.220.105", 80, 50002)
+    exfil = rig.conn(6828, ATTACKER, 9000, 50003)
+    rig.mon.sample()
+    for _ in range(4):
+        rig.tick(9 * MB, {exfil: 9 * MB, defender: 2_000}, {3936: 30 * MB})
+    assert [e["data"]["pid"] for e in rig.spikes()] == [6828]
+    d = rig.spikes()[0]["data"]
+    assert d["remote_ip"] == ATTACKER and d["remote_port"] == 9000 and d["rate_bps"] == 9 * MB
+
+
+def test_estats_allowlisted_upload_with_idle_untrusted_connections_is_silent(caplog):
+    """DESK-01 step 8: a backup to the SOC raised spikes against svchost and the agent itself."""
+    rig = ERig()
+    rig.proc(10988, name="svchost.exe")
+    rig.proc(5000, name="backup.exe")
+    rig.conn(10988, "2.17.117.184", 443, 50010)
+    backup = rig.conn(5000, SOC, 9000, 50011)
+    rig.mon.sample()
+    with caplog.at_level("INFO", logger="agent.exfil"):
+        for _ in range(8):
+            rig.tick(9 * MB, {backup: 9 * MB}, {10988: 1 * MB})
+    assert rig.events == []
+    assert "destination allowlisted" in caplog.text
+
+
+def test_loopback_and_own_pid_are_never_candidates():
+    rig = ERig(self_pid=6712)
+    rig.proc(6712)
+    rig.proc(900, name="other.exe")
+    rig.src.estats = False  # old ranking path: still must not pick loopback or the agent
+    rig.conn(6712, ATTACKER, 9000, 50020)
+    rig.conn(900, "127.0.0.1", 51847, 50021)
+    rig.mon.sample()
+    for _ in range(6):
+        rig.tick(9 * MB, None, {6712: 9 * MB, 900: 9 * MB})
+    assert rig.events == []
+
+
+def test_estats_new_connection_waits_for_counts_then_names_it():
+    rig = ERig()
+    rig.proc(10988, name="svchost.exe")
+    rig.proc(6828)
+    rig.conn(10988, "104.76.220.105", 80, 50030)
+    rig.mon.sample()
+    for _ in range(3):
+        rig.tick(9 * MB)
+    exfil = Conn(6828, ATTACKER, 9000, "172.21.80.253", 50031)
+    rig.src.conns.append(exfil)  # appears now, no byte count in the previous sample
+    rig.tick(9 * MB)
+    assert rig.events == []  # waits instead of blaming svchost
+    rig.src.conn_out[exfil.key] = 0
+    rig.tick(9 * MB)
+    rig.src.conn_out[exfil.key] += 9 * MB
+    rig.tick(9 * MB)
+    assert [e["data"]["pid"] for e in rig.spikes()] == [6828]
+
+
+def test_estats_counts_missing_too_long_falls_back_to_io_ranking():
+    rig = ERig()
+    rig.proc(6828)
+    rig.src.conns.append(Conn(6828, ATTACKER, 9000, "172.21.80.253", 50040))  # never gets a byte count
+    rig.mon.sample()
+    for _ in range(3):
+        rig.tick(9 * MB)
+    for _ in range(3):
+        rig.tick(9 * MB)
+        assert rig.events == []
+    rig.tick(9 * MB)
+    assert [e["data"]["pid"] for e in rig.spikes()] == [6828]
+
+
+def test_estats_unavailable_keeps_old_ranking():
+    rig = ERig()
+    rig.src.estats = False
+    rig.proc(100, name="chrome.exe")
+    rig.proc(4242)
+    rig.conn(100, "192.168.43.50", 443, 50050)
+    rig.conn(4242, ATTACKER, 9000, 50051)
+    rig.mon.sample()
+    for _ in range(4):
+        rig.tick(5 * MB, None, {100: 10_000, 4242: 5 * MB})
+    assert [e["data"]["pid"] for e in rig.spikes()] == [4242]
+
+
+def test_tcp_row_ipv4_network_order_and_ipv6_skipped():
+    row = exfil_monitor._tcp_row(Conn(1, "192.168.43.23", 9000, "192.168.43.21", 50000))
+    assert row.dwState == 5
+    assert row.dwRemoteAddr == int.from_bytes(bytes([192, 168, 43, 23]), "little")
+    assert row.dwRemotePort == socket.htons(9000) and row.dwLocalPort == socket.htons(50000)
+    assert exfil_monitor._tcp_row(Conn(1, "2001:db8::1", 443, "2001:db8::2", 5)) is None
+    assert ctypes_size_ok()
+
+
+def ctypes_size_ok():
+    import ctypes
+    return ctypes.sizeof(exfil_monitor._DataRod) == 96 and ctypes.sizeof(exfil_monitor._TcpRow) == 20
+
+
+def test_tcp_estats_never_raises_and_reports_dict_or_none():
+    est = exfil_monitor.TcpEStats()
+    conns = exfil_monitor.PsutilSources().connections()
+    got = est.bytes_out(conns)
+    assert got is None or (isinstance(got, dict) and all(isinstance(v, int) for v in got.values()))
