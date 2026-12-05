@@ -354,8 +354,11 @@ static void cmd_rate(const char *arg)
         bvl_reply_nak(cmd, "bad_arg");
         return;
     }
-    bvl_csi_set_rate((uint16_t)hz);
     snprintf(cmd, sizeof cmd, "RATE %ld", hz);
+#if CONFIG_BVL_RELAY_MODE
+    bvl_relay_forward_cmd(BVL_RELAY_ALL, cmd);   // node 0 only (no-op on 1..3): same rate on every node
+#endif
+    bvl_csi_set_rate((uint16_t)hz);
     bvl_reply_ack(cmd);
 }
 
@@ -398,6 +401,15 @@ static void cmd_ch(const char *arg)
         bvl_reply_nak(cmd, "bad_arg");
         return;
     }
+#if CONFIG_BVL_RELAY_MODE
+    // Node 0 tells nodes 1..3 first, while everyone is still on the old channel, then switches itself.
+    if (bvl_node_id() == 0) {
+        char fwd[16];
+        snprintf(fwd, sizeof fwd, "CH %ld", c);
+        bvl_relay_forward_cmd(BVL_RELAY_ALL, fwd);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+#endif
     esp_err_t err = esp_wifi_set_channel((uint8_t)c, WIFI_SECOND_CHAN_NONE);
     if (err != ESP_OK) {
         bvl_reply_nak(cmd, esp_err_to_name(err));
@@ -411,6 +423,35 @@ static void cmd_ch(const char *arg)
     snprintf(cmd, sizeof cmd, "CH %ld", c);
     bvl_reply_ack(cmd);
 }
+
+#if CONFIG_BVL_RELAY_MODE
+// TO <n> <cmd> (A1.11, node 0 only): send one command line to node n (1..3) over the relay,
+// e.g. `TO 2 PING`, `TO 3 RATE 20`. The ACK/NAK comes back from node n itself.
+static void cmd_to(const char *arg)
+{
+    char cmd[BVL_LINE_MAX];
+    snprintf(cmd, sizeof cmd, "TO %s", arg);
+    if (bvl_node_id() != 0) {
+        bvl_reply_nak(cmd, "not_node0");
+        return;
+    }
+    char *end = NULL;
+    long n = strtol(arg, &end, 10);
+    if (end == NULL || end == arg || *end != ' ' || n < 1 || n > 3) {
+        bvl_reply_nak(cmd, "bad_arg");
+        return;
+    }
+    while (*end == ' ') {
+        end++;
+    }
+    if (*end == '\0') {
+        bvl_reply_nak(cmd, "bad_arg");
+        return;
+    }
+    bvl_relay_forward_cmd((uint8_t)n, end);
+    bvl_reply_ack(cmd);
+}
+#endif
 
 // ------------------------------------------------------------------ start
 static esp_err_t set_phy_rate(void)
@@ -485,6 +526,9 @@ esp_err_t bvl_csi_start(void)
 
     bvl_io_register_command("RATE", cmd_rate);
     bvl_io_register_command("CH", cmd_ch);
+#if CONFIG_BVL_RELAY_MODE
+    bvl_io_register_command("TO", cmd_to);
+#endif
     xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
     xTaskCreate(hb_task, "bvl_hb", HB_TASK_STACK, NULL, HB_TASK_PRIO, NULL);
     return ESP_OK;

@@ -284,6 +284,17 @@ static void handle_line(char *line)
     }
 }
 
+void bvl_io_exec(const char *line)
+{
+    char buf[BVL_LINE_MAX];
+    if (line == NULL) {
+        return;
+    }
+    strncpy(buf, line, BVL_LINE_MAX - 1);
+    buf[BVL_LINE_MAX - 1] = '\0';
+    handle_line(buf);
+}
+
 static int console_read_byte(void)
 {
     uint8_t c;

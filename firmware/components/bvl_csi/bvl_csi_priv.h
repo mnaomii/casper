@@ -27,4 +27,6 @@ void bvl_relay_start(void);                                   // after esp_now_i
 bool bvl_relay_is_frame(const uint8_t *data, int len);        // "BVR1" packet?
 void bvl_relay_on_recv(const uint8_t *data, int len);         // ESP-NOW recv callback: copy + queue only
 bool bvl_relay_send_csi(const bvl_csi_fields_t *f, const uint8_t *raw);   // nodes 1..3; true if handled
+#define BVL_RELAY_ALL 0xFF
+void bvl_relay_forward_cmd(uint8_t target, const char *cmdline);  // node 0: send a command to node(s) 1..3
 #endif

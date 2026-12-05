@@ -27,6 +27,10 @@ uint32_t  bvl_io_dropped(void);                                   // lines dropp
 typedef bool (*bvl_out_hook_t)(const char *line);
 void      bvl_io_set_output_hook(bvl_out_hook_t hook);
 
+// Runs one command line as if it was typed on the console (A1.11: commands relayed by node 0).
+// Call from a normal task, never from a Wi-Fi callback (handlers may sleep or restart).
+void      bvl_io_exec(const char *line);
+
 #ifdef __cplusplus
 }
 #endif
