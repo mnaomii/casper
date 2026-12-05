@@ -80,3 +80,7 @@ export const zoneFill = (z) => (z?.occupied ? "occupied" : z?.presumed ? "presum
 export const agentLook = (a) => ({locked: !!a?.locked, isolated: !!a?.isolated, status: a ? agentStatus(a) : "disconnected"});
 
 export const isFreshDoorEvent = (ev, nowSec) => ev.type === "door.cross" && nowSec - ev.ts <= 5;
+// --- B2.8 CSF strip ---
+export function functionsOf(csfIds) {
+  return [...new Set((csfIds || []).map((id) => String(id).split(".")[0]))].sort();
+}

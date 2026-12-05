@@ -107,3 +107,7 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 16px;min-he
 #occupancy.pulse{animation:occ-pulse .5s ease-in-out 3}
 @keyframes occ-pulse{50%{transform:scale(1.25);color:#f1c40f}}
 @media (prefers-reduced-motion:reduce){#occupancy.pulse{animation:none;color:#f1c40f}}
+.csf-tile,.csf-chip{cursor:pointer}
+.csf-tile.pulse{background:#4fc3f7;color:#0b1620;animation:csfpulse .5s ease-in-out 4}
+@keyframes csfpulse{50%{transform:scale(1.15)}}
+#csf-popover{position:absolute;z-index:20;max-width:420px;padding:8px 12px;background:#14202c;border:1px solid #4fc3f7;border-radius:6px;font-size:14px}

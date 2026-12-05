@@ -7,6 +7,7 @@ import {initLogsVsBody} from "./js/logsvsbody.js";
 import {initAlertCard} from "./js/alertcard.js";
 import {initMap} from "./js/map.js";
 import {initDoor} from "./js/door.js";
+import {initCsfStrip} from "./js/csf.js";
 
 const toast = document.querySelector("#toast");
 let toastTimer;
@@ -28,6 +29,7 @@ initLogsVsBody();
 initAlertCard(say);
 initMap();
 initDoor();
+initCsfStrip();
 connectWs();
 
 document.querySelector("#btn-lock-desk01").onclick = async () => {

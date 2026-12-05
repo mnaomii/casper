@@ -100,3 +100,9 @@ test("isFreshDoorEvent", () => {
   assert.equal(isFreshDoorEvent({type: "door.cross", ts: 100}, 106), false);
   assert.equal(isFreshDoorEvent({type: "zone.enter", ts: 100}, 100), false);
 });
+
+import {functionsOf} from "../js/logic.js";
+test("functionsOf", () => {
+  assert.deepEqual(functionsOf(["DE.CM-02", "DE.AE-03", "PR.IR"]), ["DE", "PR"]);
+  assert.deepEqual(functionsOf(undefined), []);
+});
