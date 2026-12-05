@@ -37,7 +37,7 @@ def test_good_state_turns_ok(env):
     rt.state.set_mode("live")
     rt.hosts_cfg = {"hosts": {"DESK-01": {"ip": "1.2.3.21", "zone": "desk"}}}
     now = rt.clock()
-    rt.room_cfg = {"links": ["0-1", "1-2"], "sensing": {"channel": 11}}
+    rt.room_cfg = {"nodes": {i: {} for i in range(4)}, "links": ["0-1", "1-2"], "sensing": {"channel": 11}}
     rt.state.set_sensing_fragment({
         "nodes": {str(i): {"online": True, "fw": "0.3.1", "channel": 11} for i in range(4)},
         "links": {k: {"rate_hz": 48} for k in ("0-1", "1-2")},
@@ -48,6 +48,60 @@ def test_good_state_turns_ok(env):
         assert by[n]["ok"], by[n]
     rt.state.set_agent("DESK-01", isolated=True)
     assert not get(c)["no_isolated"]["ok"]
+
+
+TWO_BOARD = ["0-1", "2-3", "0-3", "0-2", "1-3"]
+
+
+def two_board(rt, rates):
+    """2 ESP32 (0, 3) + 2 ext transmitters (1, 2), as in A1.14's room.yaml."""
+    rt.room_cfg = {"nodes": {i: {} for i in range(4)}, "links": TWO_BOARD, "sensing": {"channel": 6}}
+    esp = {"online": True, "fw": "0.4.0", "channel": 6, "kind": "esp32"}
+    ext = {"online": True, "fw": None, "channel": None, "kind": "ext"}
+    rt.state.set_sensing_fragment({
+        "nodes": {"0": esp, "1": ext, "2": ext, "3": dict(esp)},
+        "links": {k: {"rate_hz": r} for k, r in zip(TWO_BOARD, rates)},
+        "calibration": {"empty_at": None, "zones": []}})
+
+
+def test_two_board_layout_all_green(env):
+    c, rt = env
+    two_board(rt, [7, 1.5, 35, 6, 4])
+    by = get(c)
+    for n in ("nodes_online", "channel", "firmware_same", "link_rates"):
+        assert by[n]["ok"], by[n]
+    assert by["nodes_online"]["detail"] == "4/4 online"
+
+
+@pytest.mark.parametrize("rates, ok, named", [
+    ([0.5, 1.5, 35, 6, 4], False, "0-1 0.5 Hz"),  # ext link too slow
+    ([7, 1.5, 25, 6, 4], True, None),             # ESP-NOW at 25 Hz is fine
+    ([7, 1.5, 15, 6, 4], False, "0-3 15 Hz"),     # ESP-NOW below 20 Hz
+])
+def test_two_board_link_rates(env, rates, ok, named):
+    c, rt = env
+    two_board(rt, rates)
+    r = get(c)["link_rates"]
+    assert r["ok"] is ok, r
+    if named:
+        assert r["detail"].startswith(f"low: {named} ("), r  # only the failing link is named
+
+
+def test_nodes_online_counts_room_yaml(env):
+    c, rt = env
+    two_board(rt, [7, 1.5, 35, 6, 4])
+    rt.room_cfg["nodes"][4] = {}
+    assert get(c)["nodes_online"] == {"name": "nodes_online", "ok": False, "detail": "4/5 online"}
+
+
+def test_missing_kind_means_esp32(env):
+    c, rt = env
+    rt.room_cfg = {"nodes": {0: {}, 1: {}}, "links": ["0-1"], "sensing": {"channel": 11}}
+    rt.state.set_sensing_fragment({
+        "nodes": {"0": {"online": True, "fw": "0.3.1", "channel": 11}, "1": {"online": True, "fw": None, "channel": 11}},
+        "links": {"0-1": {"rate_hz": 5}}, "calibration": {"empty_at": None, "zones": []}})
+    by = get(c)
+    assert not by["firmware_same"]["ok"] and not by["link_rates"]["ok"]
 
 
 def test_token_example_value(env):

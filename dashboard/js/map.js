@@ -52,6 +52,8 @@ function build(svg, cfg) {
     const [x, y] = toPx(nd.pos, side);
     svg.append(s("circle", {id: `node-${n}`, cx: x, cy: y, r: 14, "data-status": "unknown"}),
       s("text", {class: "node-label", x, y: y + 5, "text-anchor": "middle"}, n));
+    // ext transmitters (phone, laptop) get their room.yaml name outside the room edge
+    if (nd.kind === "ext") svg.append(s("text", {class: "node-name", x, y: nd.pos[1] < side / 2 ? y - 22 : y + 32, "text-anchor": "middle"}, nd.name || n));
   }
 }
 

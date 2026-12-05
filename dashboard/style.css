@@ -143,6 +143,7 @@ main{padding:16px;min-width:0}
 .zone-label{fill:var(--text);font-size:15px;text-anchor:middle;pointer-events:none}
 .door-label{fill:var(--text);font-size:14px;font-weight:700}
 .node-label{fill:var(--bg);font-size:14px;font-weight:700}
+.node-name{fill:var(--muted);font-size:12px}
 .iso-label{fill:var(--high);font-size:14px;font-weight:700}
 .laptop-icon{font-size:26px}
 #floor-map [id^="link-"]{stroke:#3a3f47;stroke-linecap:round;transition:stroke-width .2s,stroke .2s}

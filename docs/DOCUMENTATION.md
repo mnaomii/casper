@@ -475,7 +475,7 @@ Switch with `POST /api/control/mode`, the dashboard, or `BVL_START_MODE=sim` at 
 ### 6.9 Incident report and preflight
 
 - **Incident report** (`bvl/core/report.py`): one click on an alert card produces a printable page (or Markdown) of the alert, its evidence and the responses, grouped by CSF Function: Detect → Respond → Recover.
-- **Preflight** (`bvl/core/preflight.py`, `dashboard/preflight.html`, `tools/preflight.ps1`): checks before going on stage. Token set, nodes online and on the right channel, same firmware everywhere, link rates ≥ 30 Hz, calibration fresh, agent connected, a real test lock round-trip, portal reachable, hosts ping, mode live, disk space, clock, and no laptop left isolated. Every check is isolated: one failing check never breaks the others.
+- **Preflight** (`bvl/core/preflight.py`, `dashboard/preflight.html`, `tools/preflight.ps1`): checks before going on stage. Token set, nodes online and on the right channel, same firmware on every ESP32, link rates ≥ 20 Hz (≥ 1 Hz for links to a phone or laptop transmitter), calibration fresh, agent connected, a real test lock round-trip, portal reachable, hosts ping, mode live, disk space, clock, and no laptop left isolated. Every check is isolated: one failing check never breaks the others.
 
 ---
 
