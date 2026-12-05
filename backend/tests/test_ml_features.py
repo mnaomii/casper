@@ -46,18 +46,18 @@ def test_motion_raises_score_and_walk_energy():
     end = feed(quiet, 0, 3, 0.0, 12, 35)
     feed(moving, 0, 3, 0.0, 12, 35, depth=0.2, freq=1.0)
     vq, vm = quiet.vector(end), moving.vector(end)
-    for feat in ("score", "mad", "iqr", "e_walk"):
+    for feat in ("score", "mad", "iqr", "e_fast"):
         assert vm[col(quiet.names, "0-3", feat)] > 5 * vq[col(quiet.names, "0-3", feat)], feat
     assert vm[col(quiet.names, "0-3", "missing")] == 0.0
     assert vm[col(quiet.names, "0-3", "low_rate")] == 0.0
     assert vm[col(quiet.names, "0-3", "rate_hz")] == pytest.approx(35, abs=1)
 
 
-def test_breathing_band_vs_walking_band():
+def test_slow_band_vs_fast_band():
     fx = CsiWindowFeatures(LINKS)
     end = feed(fx, 0, 3, 0.0, 12, 35, depth=0.05, freq=0.25)
     v = fx.vector(end)
-    assert v[col(fx.names, "0-3", "e_breath")] > 10 * v[col(fx.names, "0-3", "e_walk")]
+    assert v[col(fx.names, "0-3", "e_slow")] > 10 * v[col(fx.names, "0-3", "e_fast")]
 
 
 def test_slow_ext_link_gets_features_not_missing():
@@ -66,8 +66,8 @@ def test_slow_ext_link_gets_features_not_missing():
     v = fx.vector(end)
     assert v[col(fx.names, "0-1", "missing")] == 0.0
     assert v[col(fx.names, "0-1", "score")] > 0.0
-    assert v[col(fx.names, "0-1", "low_rate")] == 1.0               # too slow for the walking band
-    assert v[col(fx.names, "0-1", "e_walk")] == 0.0
+    assert v[col(fx.names, "0-1", "low_rate")] == 1.0               # too slow for the fast band
+    assert v[col(fx.names, "0-1", "e_fast")] == 0.0
     assert v[col(fx.names, "0-1", "rate_hz")] == pytest.approx(2.0, abs=0.6)
 
 
