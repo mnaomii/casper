@@ -16,6 +16,8 @@
 #include "esp_netif.h"
 #include "esp_now.h"
 #include "esp_random.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -24,8 +26,8 @@
 
 #define TX_TASK_STACK 3072
 #define TX_TASK_PRIO 10
-#define DBG_TASK_STACK 3072
-#define DBG_TASK_PRIO 4
+#define HB_TASK_STACK 3072
+#define HB_TASK_PRIO 4
 
 static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
@@ -186,16 +188,21 @@ static void tx_task(void *arg)
     }
 }
 
-// Temporary 1 s debug line (A1.7 replaces it with HB).
-static void dbg_task(void *arg)
+// HB heartbeat once per second (A1.7, contract §10.2):
+// HB,<node>,<ts_us>,<uptime_s>,<free_heap>,<tx_ok>,<tx_fail>,<rx_probe>,<channel>,<chip>,<fw>
+static void hb_task(void *arg)
 {
     (void)arg;
-    char buf[96];
+    char buf[128];
+    TickType_t last = xTaskGetTickCount();
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        snprintf(buf, sizeof buf, "LOG,%u,I,probe tx_ok=%lu tx_fail=%lu rx=%lu", (unsigned)bvl_node_id(),
-                 (unsigned long)bvl_csi_tx_ok(), (unsigned long)bvl_csi_tx_fail(),
-                 (unsigned long)bvl_csi_rx_probe());
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(1000));
+        int64_t now_us = esp_timer_get_time();
+        snprintf(buf, sizeof buf, "HB,%u,%lu,%lu,%lu,%lu,%lu,%lu,%u,%s,%s", (unsigned)bvl_node_id(),
+                 (unsigned long)(uint32_t)now_us, (unsigned long)(now_us / 1000000),
+                 (unsigned long)esp_get_free_heap_size(), (unsigned long)bvl_csi_tx_ok(),
+                 (unsigned long)bvl_csi_tx_fail(), (unsigned long)bvl_csi_rx_probe(),
+                 (unsigned)bvl_csi_channel(), CONFIG_IDF_TARGET, CONFIG_BVL_FW_VERSION);
         bvl_out_line(buf);
     }
 }
@@ -363,6 +370,6 @@ esp_err_t bvl_csi_start(void)
 
     bvl_io_register_command("RATE", cmd_rate);
     xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
-    xTaskCreate(dbg_task, "bvl_dbg", DBG_TASK_STACK, NULL, DBG_TASK_PRIO, NULL);
+    xTaskCreate(hb_task, "bvl_hb", HB_TASK_STACK, NULL, HB_TASK_PRIO, NULL);
     return ESP_OK;
 }
