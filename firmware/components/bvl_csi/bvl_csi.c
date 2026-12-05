@@ -13,6 +13,7 @@
 
 #include "bvl_csi_priv.h"
 #include "bvl_io.h"
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_idf_version.h"
 #include "esp_netif.h"
@@ -35,6 +36,7 @@
 static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 static atomic_uint s_tx_ok, s_tx_fail, s_rx_probe;
+static atomic_uint s_rx_csi;            // CSI from known nodes / bound ext transmitters (RX watchdog)
 static volatile uint16_t s_rate_hz = CONFIG_BVL_DEFAULT_RATE_HZ;
 static volatile uint8_t s_channel = CONFIG_BVL_DEFAULT_CHANNEL;
 static uint32_t s_seq;
@@ -166,6 +168,7 @@ static void on_csi(void *ctx, wifi_csi_info_t *info)
         atomic_fetch_add(&s_drop_unknown, 1);
         return;
     }
+    atomic_fetch_add(&s_rx_csi, 1);     // RX watchdog: only frames from our nodes / bound transmitters count
     int32_t seq = (int32_t)s_nodes[src].last_seq;
 #if CONFIG_BVL_EXT_TX_MODE
     if (ext) {
@@ -232,6 +235,45 @@ static void tx_task(void *arg)
     }
 }
 
+// RX watchdog (CONFIG_BVL_RX_WATCHDOG_S): restart once when no useful frame arrives. The flag lives in
+// RTC memory that survives esp_restart(), so a node that is still deaf after its restart does not loop.
+#define RX_WD_MAGIC 0x52585744u     // "RXWD"
+static RTC_NOINIT_ATTR uint32_t s_rx_wd_restarted;
+
+static void rx_watchdog_tick(void)
+{
+#if CONFIG_BVL_RX_WATCHDOG_S > 0
+    static uint32_t last_rx, quiet_s;
+    static bool told;
+    uint32_t rx = (uint32_t)atomic_load(&s_rx_probe) + (uint32_t)atomic_load(&s_rx_csi);
+    if (rx != last_rx) {
+        last_rx = rx;
+        quiet_s = 0;
+        told = false;
+        s_rx_wd_restarted = 0;      // receiving again: a later stuck episode may restart again
+        return;
+    }
+    if (++quiet_s < CONFIG_BVL_RX_WATCHDOG_S) {
+        return;
+    }
+    char line[64];
+    if (s_rx_wd_restarted != RX_WD_MAGIC) {
+        s_rx_wd_restarted = RX_WD_MAGIC;
+        snprintf(line, sizeof line, "LOG,%u,W,rx_stuck %lus restarting", (unsigned)bvl_node_id(),
+                 (unsigned long)quiet_s);
+        bvl_out_line(line);
+        vTaskDelay(pdMS_TO_TICKS(300));     // let the line out
+        esp_restart();
+    }
+    if (!told) {
+        told = true;
+        snprintf(line, sizeof line, "LOG,%u,W,rx_stuck %lus (already restarted once)", (unsigned)bvl_node_id(),
+                 (unsigned long)quiet_s);
+        bvl_out_line(line);
+    }
+#endif
+}
+
 // HB heartbeat once per second (A1.7, contract §10.2):
 // HB,<node>,<ts_us>,<uptime_s>,<free_heap>,<tx_ok>,<tx_fail>,<rx_probe>,<channel>,<chip>,<fw>
 static void hb_task(void *arg)
@@ -248,6 +290,7 @@ static void hb_task(void *arg)
                  (unsigned long)bvl_csi_tx_fail(), (unsigned long)bvl_csi_rx_probe(),
                  (unsigned)bvl_csi_channel(), CONFIG_IDF_TARGET, CONFIG_BVL_FW_VERSION);
         bvl_out_line(buf);
+        rx_watchdog_tick();
     }
 }
 
@@ -556,6 +599,9 @@ esp_err_t bvl_csi_start(void)
     bvl_io_register_command("TO", cmd_to);
 #endif
     xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
+    if (esp_reset_reason() != ESP_RST_SW) {
+        s_rx_wd_restarted = 0;      // RTC_NOINIT holds garbage after power-on; only our own restart keeps it
+    }
     xTaskCreate(hb_task, "bvl_hb", HB_TASK_STACK, NULL, HB_TASK_PRIO, NULL);
     return ESP_OK;
 }

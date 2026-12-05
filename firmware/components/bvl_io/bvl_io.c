@@ -379,7 +379,8 @@ esp_err_t bvl_io_start(void)
     s_started = true;
 
     char boot[64];
-    snprintf(boot, sizeof boot, "boot fw=%s", CONFIG_BVL_FW_VERSION);
+    // rst = esp_reset_reason_t: 1 power-on, 3 software (esp_restart), 4 panic, 6 task wdt, 9 brownout, 11 USB, 12 JTAG
+    snprintf(boot, sizeof boot, "boot fw=%s rst=%d", CONFIG_BVL_FW_VERSION, (int)esp_reset_reason());
     emit_log('I', boot);
     if (!id_set) {
         emit_log('W', "node_id not set using mac default");
