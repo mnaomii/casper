@@ -65,3 +65,20 @@ Read from `espressif/esp-csi` `examples/get-started/csi_send` and `csi_recv` (ma
   - On HE chips (C5/C6/C61, `CONFIG_SOC_WIFI_HE_SUPPORT`) `rx_ctrl` has no `sig_mode`, `mcs` or `cwb`: our `CSI` line prints 0 for them.
 - **Extras in the examples we do not copy:** `esp_wifi_set_mac` to a fixed MAC, ESP-NOW PMK, and the gain control component `esp_csi_gain_ctrl` (S3/C3/C5/C6) used to compensate amplitudes. Gain compensation may matter for amplitude stability: revisit if the z-scores are noisy on S3/C-series boards.
 - **Sample `CSI_DATA` line with its `len`:** HUMAN (paste one line from `csi_recv` here). Expected shape on classic ESP32: `CSI_DATA,<id>,<mac>,<rssi>,<rate>,<sig_mode>,<mcs>,<bandwidth>,...,<len>,<first_word>,"[...]"` with `len` 128 for HT20 LLTF+HT-LTF.
+
+## Radiowatch coexistence
+
+Card D4.1b, measured on 2026-12-05 with ESP-IDF v5.4.5 on channel 6 (the venue uses 11; the test used the phone hotspot channel).
+
+- **Standalone app (`firmware/tools/radiowatch_test`):** built and flashed on the ESP32-C6 mini (`-D IDF_TARGET=esp32c6`, `RW_TEST_CHANNEL=6`). It prints `LOG,0,I,radiowatch_test start` and then `MGMTSUM,0,<ts_us>,0,0,0` every 5 s.
+- **Natural deauth (own hotspot switched off):** the iPhone hotspot (own phone, own laptop as client) was switched off for about 10 s and on again. Node 1 (radiowatch on, channel 6) printed one `MGMT,1,<ts_us>,DEAUTH,-54,<addr1>,<addr2>,<addr3>,1` line (9 fields, reason 1) inside the switch-off window, and the next summary was `MGMTSUM,1,<ts_us>,1,0,0`. The frame's `addr3` is not the hotspot's BSSID: an iPhone hotspot comes back with a new random BSSID each time and did not show its own deauth here, so the captured frame came from a nearby device reacting to the same event. Raw MACs are left out on purpose (contract §18.7). No frame was transmitted by us (contract §18.1, §18.3).
+- **Coexistence on a sensing node:** node 1 (ESP32-C6, `firmware/main` with the C6 fixes of PR #345), node 0 = ESP32-CAM sending probes. Two builds of the same firmware, 60 s each, read from node 1's `HB` lines:
+
+  | Build | `rx_probe`/s | `tx_ok`/s | `tx_fail` | `HB` channel | `CSI,1,0` lines | invalid `src` |
+  |---|---|---|---|---|---|---|
+  | radiowatch off | 29.7 | 50.0 | 0 | 6 | 1839 | 0 |
+  | radiowatch on, run 1 | 26.4 | 49.9 | 0 | 6 | 1627 | 0 |
+  | radiowatch on, run 2 | 29.4 | 50.1 | 0 | 6 | 1817 | 0 |
+
+  Node 0's own `rx_probe` moved the same way in the same minutes (46.9, 45.3, 46.7 /s), so the dip in run 1 is room noise. The average with radiowatch on (27.9 /s) is within 6 % of the rate with it off, and run 2 is within 1 %; `channel` stays 6 and every `CSI` line has a valid `src`. **Pass.**
+- **Decision:** radiowatch enabled on node(s): 1 (one corner node, `sdkconfig.defaults.radiowatch`). The other nodes keep it off so that only one radio runs promiscuous mode.
