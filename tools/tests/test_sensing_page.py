@@ -42,3 +42,32 @@ def test_node_check():
     res = subprocess.run(["node", "--check", str(ROOT / "dashboard" / "sensing.js")], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
     assert res.stdout == ""
+
+
+# A5.2: calibration wizard
+ZONES = ["door", "desk", "workbench", "rack"]
+WIZARD_IDS = ["wizard", "btn-empty", "wizard-msg", "wizard-progress"] + [f"btn-zone-{z}" for z in ZONES] + \
+    [f"tpl-{z}" for z in ZONES]
+
+
+@pytest.mark.parametrize("dom_id", WIZARD_IDS)
+def test_wizard_ids_present(dom_id):
+    assert f'id="{dom_id}"' in HTML or dom_id in JS
+
+
+def test_wizard_js_contents():
+    for needle in ("calibrate_empty", "calibrate_zone", "Authorization", "Bearer", "startWizardStep", "renderTemplate",
+                   "Stay OUTSIDE the square and keep still", "Walk around inside the"):
+        assert needle in JS, needle
+    assert "AbortController" not in JS
+
+
+# A5.3: subcarrier heatmap
+@pytest.mark.parametrize("dom_id", ["hm-link", "heatmap"])
+def test_heatmap_ids_present(dom_id):
+    assert f'id="{dom_id}"' in HTML
+
+
+def test_heatmap_js_contents():
+    assert "/ws/sensing" in JS
+    assert "<canvas" in HTML

@@ -30,6 +30,25 @@
   .trace { fill: none; stroke: #9aa4b5; stroke-width: 1.5; }
   .trace.active { stroke: var(--bad); stroke-width: 2; }
   .axis { fill: var(--muted); font-size: 9px; }
+  #wizard { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
+  #wizard h2 { font-size: 18px; margin: 0 0 8px; }
+  .wiz-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .wiz-zone { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  #wizard button { font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #3b6fd6; color: #fff; cursor: pointer; }
+  #wizard button:disabled { background: #3a4252; color: #8a94a6; cursor: default; }
+  .tick { color: var(--ok); font-weight: 700; margin-left: 6px; }
+  .tpl { width: 120px; height: 48px; background: #0d1117; border-radius: 4px; }
+  .tpl rect { fill: #3b6fd6; }
+  .tpl text { fill: var(--muted); font-size: 9px; }
+  #wizard-msg { margin-top: 10px; font-size: 18px; }
+  #wizard-msg.error { color: var(--bad); }
+  #wizard-progress { font-size: 28px; font-weight: 700; }
+  #empty-at { color: var(--muted); font-size: 14px; }
+  #heat { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
+  #heat h2 { font-size: 18px; margin: 0 0 8px; display: flex; gap: 12px; align-items: center; }
+  #heat select { font: inherit; padding: 4px 8px; }
+  #heatmap { width: 100%; max-width: 780px; height: 300px; image-rendering: pixelated; background: #0d1117; display: block; }
+  #hm-legend { font-size: 14px; color: var(--muted); }
   @media (max-width: 900px) { #charts { grid-template-columns: 1fr; } #nodes { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -53,6 +72,30 @@
   <div class="chart"><h2>0-2</h2><svg id="chart-0-2" viewBox="0 0 300 120"></svg><div class="stats" id="stats-0-2">rate - Hz  rssi -</div></div>
   <div class="chart"><h2>1-3</h2><svg id="chart-1-3" viewBox="0 0 300 120"></svg><div class="stats" id="stats-1-3">rate - Hz  rssi -</div></div>
 </main>
+<section id="wizard">
+  <h2>Calibration</h2>
+  <div class="wiz-row">
+    <div class="wiz-zone">
+      <button id="btn-empty" type="button">Empty room (30 s)</button>
+      <span id="empty-at">Empty calibration: none</span>
+    </div>
+    <div class="wiz-zone"><div><button id="btn-zone-door" type="button">Walk in Entrance (20 s)</button><span class="tick" id="tick-door"></span></div><svg class="tpl" id="tpl-door" viewBox="0 0 120 48"></svg></div>
+    <div class="wiz-zone"><div><button id="btn-zone-desk" type="button">Walk in Desk (20 s)</button><span class="tick" id="tick-desk"></span></div><svg class="tpl" id="tpl-desk" viewBox="0 0 120 48"></svg></div>
+    <div class="wiz-zone"><div><button id="btn-zone-workbench" type="button">Walk in Workbench (20 s)</button><span class="tick" id="tick-workbench"></span></div><svg class="tpl" id="tpl-workbench" viewBox="0 0 120 48"></svg></div>
+    <div class="wiz-zone"><div><button id="btn-zone-rack" type="button">Walk in Rack (20 s)</button><span class="tick" id="tick-rack"></span></div><svg class="tpl" id="tpl-rack" viewBox="0 0 120 48"></svg></div>
+  </div>
+  <div id="wizard-msg"></div>
+  <div id="wizard-progress"></div>
+</section>
+<section id="heat">
+  <h2>Subcarrier heatmap
+    <select id="hm-link">
+      <option>0-1</option><option>1-2</option><option>2-3</option><option>0-3</option><option>0-2</option><option>1-3</option>
+    </select>
+    <span id="hm-legend">52 subcarriers (columns) x last 10 s (rows, newest at the bottom); blue 0.6, red 1.4</span>
+  </h2>
+  <canvas id="heatmap" width="52" height="100"></canvas>
+</section>
 <script src="sensing.js"></script>
 </body>
 </html>
