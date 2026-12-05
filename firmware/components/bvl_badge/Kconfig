@@ -1,0 +1,27 @@
+menu "BVL badge reader (RC522)"
+    config BVL_BADGE_PIN_SS
+        int "RC522 SDA/SS GPIO"
+        default 5
+    config BVL_BADGE_PIN_SCK
+        int "RC522 SCK GPIO"
+        default 18
+    config BVL_BADGE_PIN_MOSI
+        int "RC522 MOSI GPIO"
+        default 23
+    config BVL_BADGE_PIN_MISO
+        int "RC522 MISO GPIO"
+        default 19
+    config BVL_BADGE_PIN_RST
+        int "RC522 RST GPIO"
+        default 22
+    config BVL_BADGE_SPI_HOST
+        int "SPI host id (1 = SPI2_HOST, 2 = SPI3_HOST)"
+        default 2 if IDF_TARGET_ESP32
+        default 1
+    config BVL_BADGE_SPI_CLOCK_HZ
+        int "SPI clock in Hz (lower it to 1000000 if the reader is not detected)"
+        default 5000000
+    config BVL_BADGE_DEBOUNCE_MS
+        int "Ignore the same UID again for this many ms"
+        default 2000
+endmenu

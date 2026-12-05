@@ -1,0 +1,5 @@
+version: "0.1.0"
+description: "RC522 RFID badge reader for Body-vs-Logs (emits BADGE lines)"
+dependencies:
+  idf: ">=5.3"
+  abobija/rc522: "3.5.2"      # EXACT pinned version, no ^ or ~ (latest stable 3.x)
