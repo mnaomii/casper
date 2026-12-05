@@ -1,6 +1,7 @@
 """FastAPI entry: `uvicorn app:app --app-dir backend`."""
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -57,9 +58,13 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     env = load_env(root)
     if not env["BVL_TOKEN"]:
         raise RuntimeError("BVL_TOKEN not set: copy .env.example to .env and fill it")
+    start_mode = os.environ.get("BVL_START_MODE") or "live"  # B1.7c; CI scenarios (B6.5) boot in sim
+    if start_mode not in ("live", "sim"):
+        raise RuntimeError(f"BVL_START_MODE must be live or sim, got {start_mode!r}")
     room_cfg, hosts_cfg, rules_cfg = (load_yaml(n, root) for n in ("room", "hosts", "rules"))
     bus = EventBus()
     state = RoomState(room_cfg, hosts_cfg)
+    state.set_mode(start_mode)
     bus.add_enricher(make_body_check_enricher(state))
     bus.add_listener(state.apply_event)
     rt = Runtime(root=root or repo_root(), token=env["BVL_TOKEN"], salt=env["BVL_SALT"] or "", room_cfg=room_cfg,
@@ -86,7 +91,10 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
         rt.loop = bus.loop = asyncio.get_running_loop()
         tasks = ([asyncio.create_task(_every(p, f)) for p, f in _tasks(rt)] + [asyncio.create_task(rt.engine.run())]
                  if start_background else [])
+        if start_background and rt.state.mode == "live":
+            rt.ingest.start(rt.loop)  # serial sources on; POST /api/control/mode switches them later
         yield
+        rt.ingest.stop()
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
