@@ -32,3 +32,18 @@ jobs:
           python-version: "3.12"
       - run: pip install ruff
       - run: ruff check --select E9,F .
+  dashboard:
+    name: dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: python tools/ci/check_dashboard.py
+      - run: find dashboard -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+      - run: node --test dashboard/tests
