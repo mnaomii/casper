@@ -82,7 +82,7 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     rt.hub = AgentHub(rt)
     try:
         from bvl.sensing.engine import SensingEngine
-        rt.sensing = SensingEngine(room_cfg, rt.emit)
+        rt.sensing = SensingEngine(room_cfg, rt.emit, enable_ml=True)   # ML5: room.yaml sensing.ml
     except ImportError:
         log.warning("bvl.sensing.engine missing: running without sensing")
     rt.ingest = IngestGlue(rt)  # after sensing: A's pipeline routes records to it
