@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   test:
     name: test
@@ -175,3 +175,27 @@ jobs:
           if-no-files-found: ignore
       - if: failure()
         run: cat backend.log
+  # When you add a job, add it to `needs` here.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test, lint, dashboard, secrets, deps, windows-imports, contract, scenarios, replay, smoke]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show results
+        run: echo '${{ toJSON(needs) }}'
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - name: Every job must be in needs
+        run: |
+          pip install -q pyyaml
+          python3 - <<'PY'
+          import yaml
+          jobs = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]
+          missing = set(jobs) - {"ci-ok"} - set(jobs["ci-ok"]["needs"])
+          if missing:
+              raise SystemExit(f"jobs missing from ci-ok needs: {sorted(missing)}")
+          PY
