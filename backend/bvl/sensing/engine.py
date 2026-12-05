@@ -8,6 +8,10 @@ Full (A3.6b): every tick also runs the zone classifier, the door state
 machine and the occupancy tracker, and emits ``zone.enter``, ``zone.exit``
 and ``door.cross`` events (contract §11.2).
 
+ML (card ML5): with ``enable_ml=True`` (the live backend) and ``room.yaml`` ``sensing.ml`` set to ``shadow`` or
+``auto``, the presence / zone / count models of ``bvl.sensing.ml.live`` run every tick; see that module for
+what an adopted model changes. Offline tools and tests keep the default ``enable_ml=False``: rules only.
+
 Time comes only from ``recv_ts`` (records) and ``now`` (ticks); this class
 never reads the wall clock, so it is replayable and testable.
 """
@@ -49,7 +53,8 @@ TICKS_PER_S = 10.0          # B calls tick() every 100 ms
 
 class SensingEngine:
     def __init__(self, room_cfg: dict, emit: Callable[[dict], None], *,
-                 calibration_path: str | Path = "data/calibration.json"):
+                 calibration_path: str | Path = "data/calibration.json", enable_ml: bool = False,
+                 ml_root: str | Path = "."):
         room_cfg = room_cfg or {}
         self.emit = emit
         self.links: list[str] = list(room_cfg.get("links") or DEFAULT_LINKS)
@@ -105,6 +110,12 @@ class SensingEngine:
         self._zone_cal: ZoneCalibrator | None = None
         self._cal_future: asyncio.Future | None = None
 
+        self.ml = None
+        if enable_ml:
+            from bvl.sensing.ml.live import build_live_ml
+
+            self.ml = build_live_ml(room_cfg, self.links, root=ml_root)
+
         self.load_calibration()
 
     # ------------------------------------------------------------------ input
@@ -118,6 +129,8 @@ class SensingEngine:
             if amps is None:
                 return
             self.tracker.add(rec.src, rec.node, recv_ts, amps, rec.rssi)
+            if self.ml is not None:
+                self.ml.add(rec.src, rec.node, recv_ts, amps, rec.rssi)
             self._seen(rec.node, recv_ts)
             if self.node_kind.get(rec.src) == "ext":
                 self._seen(rec.src, recv_ts)      # an ext transmitter only shows up as a CSI source
@@ -160,6 +173,8 @@ class SensingEngine:
                 self._run_zone_calibration(now, zs)
         self._z = zs
         self._active = self.hyst.update(zs, now)
+        if self.ml is not None:
+            self.ml.tick(now)
         self._after_tick(now)
 
     def _after_tick(self, now: float) -> None:
@@ -171,26 +186,38 @@ class SensingEngine:
             self._confirmed_zone = None
             return
         z_by_link = {link: (z if z is not None else 0.0) for link, z in self._z.items()}
-        res = self.classifier.update(z_by_link, now)
+        ml_zone = self.ml.zone_label() if self.ml is not None else None
+        res = self.classifier.update(z_by_link, now, ml_zone=ml_zone)
         self._confirmed_zone = res.confirmed
         for cross in self.door.update(self._active, now):
             zone_events = self.occupancy.on_cross(cross.direction, now)
+            data = {"direction": cross.direction, "confidence": round(float(cross.confidence), 2),
+                    "occupancy_after": int(self.occupancy.count), "long_crossing": bool(cross.long_crossing)}
+            self._add_ml_count(data)
             self.emit({
                 "type": "door.cross", "layer": "physical", "severity": "info", "source": "sensing",
                 "title": "Door: person entered" if cross.direction == "in" else "Door: person left",
-                "zone": "door",
-                "data": {"direction": cross.direction, "confidence": round(float(cross.confidence), 2),
-                         "occupancy_after": int(self.occupancy.count), "long_crossing": bool(cross.long_crossing)},
+                "zone": "door", "data": data,
             })
             self._emit_zone_events(zone_events)
         self._emit_zone_events(self.occupancy.update(res.confirmed, res.scores, now))
+        if self.ml is not None and res.confirmed is None and self.ml.room_empty(now):
+            self._emit_zone_events(self.occupancy.clear_presumed(now))   # ML5: adopted presence says empty
+
+    def _add_ml_count(self, data: dict) -> None:
+        label = self.ml.count_label() if self.ml is not None else None
+        if label is not None:
+            data["ml_count"] = label
 
     def _emit_zone_events(self, events: list[ZoneEvent]) -> None:
         for ev in events:
             label = self.zone_labels.get(ev.zone, ev.zone)
             title = f"Movement in {label} zone" if ev.type == "zone.enter" else f"{label} zone empty"
+            data = dict(ev.data)
+            if ev.type == "zone.enter":
+                self._add_ml_count(data)
             self.emit({"type": ev.type, "layer": "physical", "severity": "info", "source": "sensing",
-                       "title": title, "zone": ev.zone, "data": dict(ev.data)})
+                       "title": title, "zone": ev.zone, "data": data})
 
     # ------------------------------------------------------------------ calibration
     def _run_calibration(self, now: float, scores, stats) -> None:
@@ -207,9 +234,13 @@ class SensingEngine:
             baselines = cal.finish()
         except CalibrationError as exc:
             log.warning("empty-room calibration failed: %s", exc)
+            if self.ml is not None:
+                self.ml.abort_empty_calibration()
             if fut is not None and not fut.done():
                 fut.set_exception(exc)
             return
+        if self.ml is not None:
+            self.ml.finish_empty_calibration()
         self.store.set_empty(baselines, now, seconds, cal.inactive_links)
         if cal.inactive_links:
             log.warning("empty-room calibration: links %s had too few scores and are inactive (no baseline)",
@@ -267,6 +298,8 @@ class SensingEngine:
             raise RuntimeError("calibration already running")
         self._calibrator = EmptyCalibrator(self.links, seconds, ticks_per_s=TICKS_PER_S,
                                            optional_links=self._optional_links())
+        if self.ml is not None:
+            self.ml.begin_empty_calibration()
 
     def _optional_links(self) -> list[str]:
         """Links touching an ext transmitter may stay silent; ESP32-to-ESP32 links (door 0-3) are required."""
@@ -360,7 +393,7 @@ class SensingEngine:
             "baseline": {link: {"rate_hz": bl.rate_hz, "rssi": bl.rssi} for link, bl in self.store.baselines.items()},
             "templates": {z: list(v) for z, v in self.store.zone_templates.items()},
         }
-        return {
+        frag = {
             "sensing": self._sensing_state(),
             "occupancy": int(self.occupancy.count),
             "zones": self._zones_fragment(),
@@ -368,6 +401,9 @@ class SensingEngine:
             "nodes": nodes,
             "calibration": calibration,
         }
+        if self.ml is not None:
+            frag["ml"] = self.ml.fragment(int(self.occupancy.count))
+        return frag
 
     @property
     def confirmed_zone(self) -> str | None:

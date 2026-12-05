@@ -36,6 +36,15 @@ sensing:
   z_off: 3.0
   z_on_s: 0.3                  # z must exceed z_on this long to become active
   z_off_s: 1.5                 # z must stay below z_off this long to become inactive
+  # ML5 (#371, owner C): "off" | "shadow" (models run, output published only) | "auto" (an *adopted* model,
+  # one that beat the rules on held-out sessions, picks the zone / clears a presumed body). No model file -> rules.
+  ml:
+    mode: "auto"
+    model: data/ml/sensing_model.joblib
+    baseline: data/ml/empty_baseline.json   # refitted at every empty-room calibration
+    presence_clear_p: 0.8        # adopted presence model says "empty" at least this sure ...
+    presence_clear_s: 3.0        # ... this long -> a presumed (still) body is cleared
+    zone_min_p: 0.5              # adopted zone model below this -> "uncertain"
   eps: 0.001                   # floor for the robust spread s in z = (score-b)/max(s,eps)
   hampel: false                # optional Hampel filter (A3.1)
   presume_hold_s: 120

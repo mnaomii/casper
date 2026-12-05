@@ -81,6 +81,13 @@ class OccupancyTracker:
             self._last_zone = None
         return self._check(now)
 
+    def clear_presumed(self, now: float) -> list[ZoneEvent]:
+        """Forget the presumed (still) body; the door count is unchanged (ML5: adopted presence model says empty)."""
+        if self._last_zone is None or self._occupied(self._last_zone):
+            return []
+        self._last_zone = None
+        return self._check(now)
+
     def reset(self, now: float) -> list[ZoneEvent]:
         self.count = 0
         self._last_zone = None

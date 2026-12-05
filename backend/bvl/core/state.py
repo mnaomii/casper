@@ -120,6 +120,8 @@ class RoomState:
                 "occupancy": self.occupancy, "zones": self._zones(), "links": links, "nodes": nodes,
                 "agents": self.agents, "calibration": calibration, "radio": self.radio,
                 "last_badge": self.last_badge}
+        if not sim and isinstance(self._frag.get("ml"), dict):
+            snap["ml"] = self._frag["ml"]       # ML5: present only when sensing.ml is shadow / auto
         if self.ml_intruder is not None:
             snap["ml_intruder"] = self.ml_intruder
         return snap
