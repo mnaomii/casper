@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Access blocked - CorpAI Assistant{% endblock %}
+{% block content %}
+<section class="card narrow blocked">
+  <h1>Access blocked</h1>
+  <p class="notice error">{{ message }}</p>
+  <p><a href="/login">Back to sign in</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,44 @@
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+HTML = (ROOT / "dashboard" / "sensing.html").read_text(encoding="utf-8")
+JS = (ROOT / "dashboard" / "sensing.js").read_text(encoding="utf-8")
+LINKS = ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"]
+
+IDS = ["top-status"] + [f"chart-{lk}" for lk in LINKS] + [f"stats-{lk}" for lk in LINKS] + [f"node-{n}" for n in range(4)]
+
+
+@pytest.mark.parametrize("dom_id", IDS)
+def test_ids_present(dom_id):
+    assert f'id="{dom_id}"' in HTML or dom_id in JS
+
+
+def test_no_remote_urls_in_src_href():
+    for attr in re.findall(r'(?:src|href)\s*=\s*["\']([^"\']*)["\']', HTML, flags=re.I):
+        assert not attr.lower().startswith(("http://", "https://", "//")), attr
+
+
+def test_script_tag_and_single_style():
+    assert '<script src="sensing.js"></script>' in HTML
+    assert HTML.count("<style") == 1
+
+
+def test_js_contents():
+    assert "/ws/ui" in JS
+    assert "mock" in JS
+    assert "window.BVL_TOKEN" in JS
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_node_check():
+    res = subprocess.run(["node", "--check", str(ROOT / "dashboard" / "sensing.js")], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == ""
