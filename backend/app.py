@@ -5,7 +5,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
+from bvl.core.api import build_router
 from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
 from bvl.core.ingest_glue import IngestGlue
@@ -75,6 +77,8 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
 
     app = FastAPI(lifespan=lifespan)
     app.state.rt = rt
+    app.include_router(build_router(rt))
+    app.mount("/", StaticFiles(directory=rt.root / "dashboard", check_dir=False))  # last: must not shadow /api
     return app
 
 
