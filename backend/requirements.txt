@@ -7,3 +7,4 @@ httpx
 python-dotenv
 jinja2
 pytest
+python-multipart==0.0.34
