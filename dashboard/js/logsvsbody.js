@@ -40,7 +40,7 @@ export function initLogsVsBody() {
       if (sel.value && ev.host !== sel.value) continue;
       const c = checkMark(ev, evidence, evs);
       if (onlySus && c.kind !== "bad") continue;
-      const tr = el("tr", `lvb-row check-${c.kind}`);
+      const tr = el("tr", `lvb-row check-${c.kind}${c.acked ? " acked" : ""}`);
       tr.dataset.eventId = ev.id;
       tr.dataset.host = ev.host || "";
       tr.append(el("td", "lvb-time", hhmmss(ev.ts)), el("td", "lvb-log", logSays(ev)),
@@ -82,10 +82,14 @@ export function initLogsVsBody() {
   const loadCoverage = () => {
     if (covLoaded) return;
     covLoaded = true;
-    api("/api/csf/coverage", {}).then(({rows}) => {
+    api("/api/csf/coverage", {}).then(({rows, functions = {}}) => {
+      let prev = null;
       $("#cov-body").replaceChildren(...rows.map((r) => {
         const tr = document.createElement("tr");
-        for (const t of [r.function, `${r.id} ${r.title}`, r.implemented_by.join(", "), r.limits]) {
+        // the function name only where a new group starts
+        const fn = r.function === prev ? "" : functions[r.function] || r.function;
+        prev = r.function;
+        for (const t of [fn, `${r.id} ${r.title}`, r.implemented_by.join(", "), r.limits]) {
           const td = document.createElement("td");
           td.textContent = t;
           tr.append(td);

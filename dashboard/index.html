@@ -24,7 +24,7 @@
     <span id="conn-status">offline</span>
     <span id="audit-status"></span>
     <label><input type="checkbox" id="sound-toggle"> Sound</label>
-    <button id="btn-arm" type="button">Arm</button>
+    <button id="btn-arm" type="button">Alarm</button>
     <span id="mode-badge"></span>
   </div>
 </header>
@@ -32,7 +32,7 @@
   <section id="panel-live" role="tabpanel" aria-labelledby="tab-live">
     <div id="summary-row">
       <section id="summary" class="card" aria-label="Summary">
-        <span class="card-label">Summary <span>· from rule output</span></span>
+        <span class="card-label">Summary</span>
         <p id="summary-text"></p>
       </section>
       <div id="kpi-people" class="card kpi"><span class="kpi-label">People in room</span><span id="occupancy" class="kpi-value">—</span><span class="kpi-sub"></span></div>
@@ -44,7 +44,7 @@
       <section id="lvb-col" class="card" aria-labelledby="lvb-heading">
         <h2 id="lvb-heading">Logs vs Room</h2>
         <div id="lvb-filters"></div>
-        <div class="scroll-x"><table id="lvb-table"><tbody id="lvb-body"></tbody></table></div>
+        <div class="scroll-x"><table id="lvb-table"><thead><tr><th scope="col">Time</th><th scope="col">Log says</th><th scope="col">Room says</th><th scope="col">Check</th></tr></thead><tbody id="lvb-body"></tbody></table></div>
       </section>
       <section id="map-panel" class="card" aria-labelledby="map-heading">
         <h2 id="map-heading">Room</h2>
@@ -81,13 +81,14 @@
     <ul id="timeline"></ul>
   </section>
   <section id="panel-coverage" role="tabpanel" aria-labelledby="tab-coverage" hidden>
-    <table id="cov-table"><tbody id="cov-body"></tbody></table>
+    <table id="cov-table"><thead><tr><th scope="col">Function</th><th scope="col">CSF outcome</th><th scope="col">Implemented by</th><th scope="col">Limits</th></tr></thead><tbody id="cov-body"></tbody></table>
   </section>
   <section id="panel-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
     <div class="card setup">
       <div class="setup-row">
-        <button id="btn-calibrate-empty" type="button">Calibrate empty (30 s)</button>
-        <button id="btn-reset-count" type="button">Reset count</button>
+        <button id="btn-calibrate-empty" type="button" aria-describedby="calibrate-hint">Calibrate empty room (30 s)</button>
+        <span id="calibrate-hint" class="hint">Everyone out of the room first.</span>
+        <button id="btn-reset-count" type="button">Reset people count</button>
         <a id="link-preflight" href="preflight.html" target="_blank" rel="noopener">Preflight checks ↗</a>
       </div>
       <div class="setup-row">

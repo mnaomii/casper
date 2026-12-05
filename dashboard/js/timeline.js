@@ -1,5 +1,5 @@
 import {store, onEvent} from "./store.js";
-import {layerOf, hhmmss, LAYER_ICON, SEV_WORD} from "./logic.js";
+import {layerOf, hhmmss, LAYER_ICON, SEV_WORD, logSays} from "./logic.js";
 
 const MAX_ROWS = 500;
 const el = (tag, cls, text) => {
@@ -16,7 +16,7 @@ function row(ev) {
   li.dataset.type = ev.type;
   const isAlert = ev.type.startsWith("alert.");
   li.append(el("span", "tl-time", hhmmss(ev.ts)), el("span", "tl-icon", LAYER_ICON[layer] || ""),
-    el("span", "tl-layer", layer), el("span", "tl-title", ev.title),
+    el("span", "tl-layer", layer), el("span", "tl-title", logSays(ev)),
     el("span", "tl-sev", (isAlert ? "⚠ " : "") + (SEV_WORD[ev.severity] || ev.severity)));
   let pre = null;
   li.onclick = (e) => {
@@ -32,7 +32,7 @@ function row(ev) {
       if (!r) continue;
       const c = el("li", `tl-row tl-child layer-${layerOf(r)} sev-${r.severity}`);
       c.dataset.eventId = id;
-      c.append(el("span", "tl-title", r.title), el("span", "tl-time", hhmmss(r.ts)));
+      c.append(el("span", "tl-title", logSays(r)), el("span", "tl-time", hhmmss(r.ts)));
       ul.append(c);
     }
     li.append(ul);

@@ -25,30 +25,32 @@ export function initControls(say) {
   // calibrate returns 200 at once; the work continues in the background.
   wire("#btn-calibrate-empty", async () => {
     await post("calibrate_empty", {seconds: 30});
-    return "Calibration started (30 s): keep the room empty";
+    return "Calibrating for 30 s: keep the room empty";
   });
 
-  // Top-bar pill: shows the state, a click flips it.
+  // Top-bar pill: shows the state, a click flips it. Armed = any movement in the room raises an alert.
   const arm = $("#btn-arm");
   const showArm = () => {
     const on = !!store.state?.armed;
-    arm.textContent = on ? "Armed" : "Disarmed";
+    arm.textContent = on ? "Alarm armed" : "Alarm off";
     arm.dataset.armed = String(on);
-    arm.title = on ? "Click to disarm" : "Click to arm";
+    arm.title = on ? "Any movement in the room raises an alert. Click to turn the alarm off."
+      : "Click to arm: any movement in the room will raise an alert.";
   };
   onState(showArm);
   showArm();
   wire("#btn-arm", async () => {
-    if (store.state?.armed && !sure("Disarm Casper?")) return "Cancelled";
+    if (store.state?.armed && !sure("Turn the alarm off? Movement in the room will no longer raise an alert.")) return "Cancelled";
     const r = await post(store.state && store.state.armed ? "disarm" : "arm");
     store.state = r;
     showArm();
-    return `OK: ${r.armed ? "ARMED" : "DISARMED"}`;
+    return r.armed ? "Alarm armed" : "Alarm off";
   });
 
   wire("#btn-reset-count", async () => {
+    if (!sure("Reset the people count to 0?")) return "Cancelled";
     await post("reset_count");
-    return "OK: count reset";
+    return "People count reset to 0";
   });
   // B2.19: a 200 only means the command was sent; the DESK-01 card shows the agent's result when it comes back.
   wire("#btn-release-desk01", async () => {
@@ -80,15 +82,17 @@ export function initControls(say) {
       body.file = `recordings/${name}`;
     }
     await post("mode", body);
-    return `OK: mode ${M}`;
+    return `Switched to ${M} mode`;
   });
 
   wire("#btn-set-channel", async () => {
     const channel = Number($("#select-channel").value);
     if (!sure(`Set Wi-Fi channel to ${channel} on all nodes?`)) return "Cancelled";
     await post("channel", {channel});
-    return `OK: channel ${channel} sent`;
+    return `Channel ${channel} sent to all nodes`;
   });
+  // Start the picker at the configured channel (config/room.yaml), not at 1.
+  api("/api/config/room").then((c) => { if (c?.sensing?.channel) $("#select-channel").value = String(c.sensing.channel); }).catch(() => {});
 
   // Fallback recording: events seen since Start, saved client-side.
   let recording = false, seen = [];
@@ -121,6 +125,6 @@ export function initControls(say) {
     setRec(false);
     if (local) return `Saved ${download(seen)} (${seen.length} events)`;
     const r = await post("record", {action: "stop"});
-    return `OK: saved ${r.file}`;
+    return `Saved ${r.file}`;
   });
 }

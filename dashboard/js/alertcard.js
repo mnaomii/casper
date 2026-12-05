@@ -1,6 +1,6 @@
 import {store, onEvent, onState} from "./store.js";
 import {api} from "./api.js";
-import {pickAlert, ackedIds, hhmmss, SEV_WORD, responseOutcome, roomAtAlert} from "./logic.js";
+import {pickAlert, ackedIds, hhmmss, SEV_WORD, responseOutcome, roomAtAlert, logSays} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -78,7 +78,7 @@ export function initAlertCard(say = () => {}) {
     }));
     ev.replaceChildren(...(a?.related || []).filter((id) => store.byId.has(id)).map((id) => {
       const r = store.byId.get(id);
-      const li = el("li", "", `${hhmmss(r.ts)} ${r.title}`);
+      const li = el("li", "", `${hhmmss(r.ts)} ${logSays(r)}`);
       li.dataset.eventId = id;
       return li;
     }));
