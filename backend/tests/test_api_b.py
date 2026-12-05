@@ -9,7 +9,8 @@ from bvl.core.engine import Decision, Rule, RuleEngine
 AUTH = {"Authorization": "Bearer t"}
 REQ = {"user": "ana", "source_ip": "192.168.43.23", "kind": "web"}
 WRITES = ["/api/ingest/lines", "/api/auth/check", "/api/control/arm", "/api/control/disarm",
-          "/api/control/calibrate_empty", "/api/control/calibrate_zone", "/api/control/reset_count",
+          "/api/control/calibrate_empty", "/api/control/calibrate_zone", "/api/control/scan_start", "/api/control/scan_stop",
+          "/api/control/reset_count",
           "/api/control/channel", "/api/control/record", "/api/radio/aps"]
 
 
