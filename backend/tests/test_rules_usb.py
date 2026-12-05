@@ -3,7 +3,7 @@ import pytest
 from bvl.rules import usb_vs_body
 from bvl.rules.badge_vs_body import BadgeLedger, BadgeVsBodyRule
 from bvl.rules.usb_vs_body import UsbVsBodyRule
-from tests.fakes_d import FakeCtx, FakeState
+from fakes_d import FakeCtx, FakeState
 
 
 def _usb(body=True):
