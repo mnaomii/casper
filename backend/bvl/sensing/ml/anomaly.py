@@ -14,6 +14,12 @@ things) by ``tools/ml/train_anomaly.py`` and flags windows that look like nothin
 4. calibrates ``p`` = fraction of held-out normal windows (leave-one-session-out) scoring strictly below;
    ``odd`` = ``p`` above the threshold picked for the target false-alarm rate.
 
+Input (``meta["input"]``): ``empty_z`` (default of ``train_anomaly.py``) = the feature vector as robust z-scores
+against an empty-room recording (``EmptyBaseline``, as in ML2 / ML5), so slow drift of RSSI, gain or rate
+between the training evening and the demo is measured against *today's* empty room. The training baseline is
+stored in ``meta["baseline"]``; live, the baseline refitted at the last empty-room calibration is passed to
+``score`` instead. ``raw`` (older models) = the raw vector.
+
 The stored ``k`` / ``n`` say how the threshold was tuned: an alarm needs ``k`` odd windows among
 the last ``n`` (see ``Persistence``). Nothing loads the model unless asked, so the engine's default
 behaviour is unchanged.
@@ -32,6 +38,8 @@ import logging
 from pathlib import Path
 
 import numpy as np
+
+from bvl.sensing.ml.features import EmptyBaseline
 
 log = logging.getLogger(__name__)
 
@@ -128,7 +136,19 @@ class AnomalyModel:
         self.threshold = float(self.meta["threshold"])
         self.k = int(self.meta.get("k", 1))
         self.n = int(self.meta.get("n", 1))
+        self.input = str(self.meta.get("input", "raw"))
+        self.baseline: EmptyBaseline | None = None
+        if self.meta.get("baseline"):
+            self.baseline = EmptyBaseline.from_dict(self.meta["baseline"])
         self._calib = np.sort(self.params["calib"])
+
+    def prepare(self, x, baseline: EmptyBaseline | None = None) -> np.ndarray:
+        """Raw feature vector(s) -> the model's input (empty-room z-scores for ``empty_z`` models)."""
+        x = np.asarray(x, dtype=np.float64)
+        if self.input != "empty_z":
+            return x
+        b = baseline if baseline is not None else self.baseline
+        return b.transform(x)
 
     # ------------------------------------------------------------------ scoring
     def p_of(self, scores) -> np.ndarray:
@@ -140,9 +160,11 @@ class AnomalyModel:
         p = self.p_of(s)
         return s, p, p > self.threshold
 
-    def score(self, x: np.ndarray) -> dict:
-        """One raw feature vector -> ``{"score", "p", "odd"}``."""
-        s = float(score_params(self.params, np.asarray(x, dtype=np.float64).reshape(1, -1))[0])
+    def score(self, x: np.ndarray, baseline: EmptyBaseline | None = None) -> dict:
+        """One raw feature vector -> ``{"score", "p", "odd"}``. ``baseline``: today's empty room (``empty_z``
+        models; default the training one)."""
+        x = self.prepare(np.asarray(x, dtype=np.float64).reshape(1, -1), baseline)
+        s = float(score_params(self.params, x)[0])
         p = int(np.searchsorted(self._calib, s, side="left")) / len(self._calib)
         return {"score": s, "p": p, "odd": bool(p > self.threshold)}
 
@@ -176,6 +198,10 @@ class AnomalyModel:
                   and all(np.isfinite(v).all() for v in p.values()))
             if not ok:
                 raise ValueError("array shapes don't match feature_names")
+            if model.input not in ("raw", "empty_z"):
+                raise ValueError(f"unknown input {model.input!r}")
+            if model.input == "empty_z" and (model.baseline is None or model.baseline.names != model.feature_names):
+                raise ValueError("empty_z model without a matching baseline")
         except Exception as e:  # noqa: BLE001 - any bad file means "no model"
             log.warning("anomaly model %s invalid (%s); anomaly score off", path, e)
             return None

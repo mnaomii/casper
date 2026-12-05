@@ -63,6 +63,7 @@ ml_intruder:
   long_crossing_evidence: 0.5  # a long door crossing on a badged entry counts this much
   anomaly_p0: 0.95             # only without the ML8 k-of-n alarm (live and eval use the alarm): p below this is no evidence
   anomaly_model: null          # e.g. data/ml/anomaly_model.npz; null = no anomaly term
+  anomaly_baseline: data/ml/anomaly_empty_baseline.json   # refitted at every empty-room calibration
   rise_tau_s: 0.3
   decay_half_life_s: 5.0
   levels: {elevated: 0.4, high: 0.7}

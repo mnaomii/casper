@@ -365,7 +365,7 @@ class _FakeModel:
 
         return Persistence(3, 5)
 
-    def score(self, x):
+    def score(self, x, baseline=None):
         self.scored.append(round(x[0], 3))
         return {"score": 0.0, "p": 0.99 if x[0] >= 1.0 else 0.1, "odd": x[0] >= 1.0}
 
