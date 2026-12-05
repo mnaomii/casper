@@ -2026,7 +2026,7 @@ Follow docs/WORKFLOW.md: worktree `../wt/<ID>`, branch `<issue#>-<ID>-<slug>`, l
 **Read first:** contract §24; `backend/bvl/csf.py` (D's file, once it exists); `docs/csf-coverage.md` (D's file)
 
 ### Goal
-An optional second pair of eyes, after merge, on D's CSF id-to-title mapping and coverage doc, since the ids were "written from memory" per the contract's own warning.
+A second pair of eyes (required by the contract) on D's CSF id-to-title mapping and coverage doc, since the ids were "written from memory" per the contract's own warning.
 
 ### Files
 - Create: none
@@ -2044,11 +2044,11 @@ Checklist to apply against D's `csf.py` `SUBCATEGORIES` dict and `docs/csf-cover
 1. Read `backend/bvl/csf.py` and `docs/csf-coverage.md` once D6.2/D6.4 land.
 2. Check each id from the list above against the official source; note mismatches.
 3. Post findings as PR review comments on D's PR, or as GitHub issues against D6.1/D6.2/D6.4 (`gh issue create --label role:D`), one per mismatch.
-4. If everything checks out, leave a short comment confirming which ids were checked. D's PRs never wait for this review.
+4. If everything checks out, approve D's PR with a short comment confirming which ids were checked.
 
 ### Acceptance criteria (all must pass)
 - [ ] Every id from the checklist above is confirmed correct or has an open issue.
-- [ ] A comment exists (on D's PR or issue) listing what was checked.
+- [ ] A comment/approval exists on D's relevant PR(s) listing what was checked.
 - [ ] `pytest` (whole repo) passes (no code changed by this card).
 
 ### How to test without hardware

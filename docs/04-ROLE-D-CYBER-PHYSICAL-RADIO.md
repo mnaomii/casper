@@ -177,7 +177,7 @@ The brief names USB explicitly. Story: a stick plugged into a desk computer by s
 
 ## D-6. NIST CSF 2.0 ownership (`backend/bvl/csf.py`, `docs/csf-coverage.md`, contract §24)
 
-C may review this work after it merges (optional, card C6.5). It never blocks a merge.
+C reviews this work.
 
 | ID | Task | Priority |
 |---|---|---|
