@@ -10,7 +10,7 @@ Zone labels hold from that moment until the next zone label; ``in``/``out`` are 
 Count labels (ML2, #368) hold like zone labels: ``count0`` / ``count1`` / ``count2plus`` people inside until the
 next count key (``0`` empty also means ``count0``). ``still_on`` / ``still_off`` mark someone keeping still.
 ``badge`` (key b) is a point event: the operator presses it when an authorised walker would swipe (0-5 s before crossing).
-Unattended (overnight): ``--unattended --label 0 --hours N`` needs no keyboard, writes the label (``0`` = empty, count 0) at the start of every segment, rotates raw + label files every ``--segment-min`` minutes and exits after N hours.
+Unattended (up to 2 h by default): ``--unattended --label 0 --hours N`` needs no keyboard, writes the label (``0`` = empty, count 0) at the start of every segment, rotates raw + label files every ``--segment-min`` minutes and exits after N hours.
 Unless ``--no-record`` the raw serial lines go to ``<NAME>-<HHMMSS>.jsonl`` (same stem, same clock).
 """
 
@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--baud", type=int, default=921600)
     ap.add_argument("--unattended", action="store_true", help="no keyboard: fixed label, hourly file rotation")
     ap.add_argument("--label", default="0", help="unattended: zone/count key to write (default 0 = empty)")
-    ap.add_argument("--hours", type=float, default=8.0, help="unattended: run time in hours")
+    ap.add_argument("--hours", type=float, default=2.0, help="unattended: run time in hours (default 2, max needed)")
     ap.add_argument("--segment-min", type=float, default=60.0, help="unattended: minutes per file")
     args = ap.parse_args(argv)
     if not _SCENARIO_RE.match(args.scenario):
