@@ -284,7 +284,7 @@ def test_bruteforce_old_failures_pruned():
 # --- ExfilRule ---
 from bvl.rules.exfil import ExfilRule  # noqa: E402
 
-SPIKE = {"pid": 4242, "process": "python.exe", "exe": "C:\Python\python.exe", "remote_ip": "192.168.43.23",
+SPIKE = {"pid": 4242, "process": "python.exe", "exe": "C:\\Python\\python.exe", "remote_ip": "192.168.43.23",
          "remote_port": 9000, "rate_bps": 8000000, "bytes_total": 52428800, "allowlisted": False}
 EXFIL_CSF = ["PR.DS-02", "DE.CM-01", "DE.CM-09", "DE.AE-03", "DE.AE-08"]
 

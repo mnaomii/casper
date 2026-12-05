@@ -9,7 +9,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r agent\requirements.txt
 ```
 
-Copy `.env.example` to `.env` in the repo root and fill `BVL_TOKEN` (same value as on the SOC laptop). Never commit `.env`.
+Copy `.env.example` to `.env` in the repo root and fill `BVL_TOKEN` and `BVL_SALT` (same values as on the SOC laptop). Without `BVL_SALT` the `usb_monitor` module is skipped with `BVL_SALT not set`. Never commit `.env`.
 
 ## Run
 
@@ -56,6 +56,10 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 | Command | Args | Card | What it does |
 |---|---|---|---|
 | `lock` | none | C1.2 | `LockWorkStation()`; locks the Windows session (scenarios 3, 4). Sets `last_lock_cmd_ts` on success |
+| `suspend` | `{"pid": int}` | C1.4 | suspends the process without killing it; refuses pid < 10, the agent itself and csrss/wininit/lsass/services/winlogon |
+| `resume` | `{"pid": int}` | C1.4 | resumes a suspended process |
+| `isolate` | optional `{"probe_ip": str}` | C1.5 | saves the firewall state to `agent\state.json`, allows the SOC (`soc_ip`), then blocks all other outbound traffic; checks SOC:8000 is still reachable, otherwise rolls back |
+| `release` | optional `{"resume_suspended": bool}` | C1.6 | restores the saved firewall state and removes the `BVL` rules; also works after an agent restart |
 
 ## Events
 
@@ -63,7 +67,22 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 |---|---|---|
 | `auth.lock` | C1.3 | lock screen appeared (`LogonUI.exe` running for >= 1 s); `data.by` = `bvl` if our `lock` command caused it (within 4 s), else `user` |
 | `auth.unlock` | C1.3 | lock screen gone for >= 1 s; `data.user` = `agent.yaml` `user` |
+| `response.release` | C1.7 | failsafe: an isolation older than `isolation_failsafe_min` was released by the agent itself (`data.by` = `failsafe`, `cmd_id` null) |
+| `auth.attempt` | C1.10 | only with `windows_security_log: true`: Windows logon 4624 (types 2/7/10/11, `password_ok` true) or 4625 (`password_ok` false), `kind` = `windows` |
+| `auth.lock` / `auth.unlock` (audit) | C1.10 | only with `windows_security_log: true` and the "Other Logon/Logoff Events" audit policy on: 4800/4801 confirmations (`data.source` = `audit`); C1.3's own events still fire |
 | `net.upload_spike` | C1.8 | host upload above `exfil.min_rate_bps` for `exfil.sustain_s` to a destination NOT in the upload allowlist; names the process (pid, exe, remote ip/port, rate, bytes since the spike began). At most once per 10 s per pid |
+
+## Isolation safety (C1.5-C1.7)
+
+- Isolation never removes the SOC allow rule, so the agent stays connected.
+- After `isolation_failsafe_min` minutes (default 10) the agent releases by itself, also after a restart (the timer is `isolated_at` in `agent\state.json`).
+- If the agent is dead, run this in an elevated PowerShell on DESK-01:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File agent\release.ps1
+```
+
+It restores the saved firewall state (or Windows defaults), removes the `BVL` rules and runs every `agent\modules\*_release.ps1`. Never commit `agent\state.json`.
 
 ## Config keys (`agent/agent.yaml`)
 
