@@ -56,7 +56,17 @@
   </section>
 </main>
 <footer id="controls">
+  <button id="btn-calibrate-empty" type="button">Calibrate empty (30 s)</button>
+  <button id="btn-arm" type="button">Arm</button>
+  <button id="btn-reset-count" type="button">Reset count</button>
+  <button id="btn-release-desk01" type="button">Release DESK-01</button>
   <button id="btn-lock-desk01" type="button">Lock DESK-01</button>
+  <select id="select-mode" aria-label="Mode"><option>live</option><option>replay</option><option>sim</option></select>
+  <button id="btn-set-mode" type="button">Set mode</button>
+  <select id="select-channel" aria-label="Channel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option></select>
+  <button id="btn-set-channel" type="button">Set channel</button>
+  <input id="input-scenario" type="text" value="s1-normal" aria-label="Scenario">
+  <button id="btn-record" type="button">Record</button>
 </footer>
 <div id="toast" role="status"></div>
 </body>

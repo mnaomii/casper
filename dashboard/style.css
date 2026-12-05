@@ -42,7 +42,7 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 16px;min-he
 #timeline.hidden-layer-radio .layer-radio,
 #timeline.hidden-layer-response .layer-response{display:none}
 .chip-filter.off{opacity:.5;text-decoration:line-through}
-#controls{display:flex;gap:12px;padding:10px 16px;border-top:1px solid #1c2733}
+#controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid #1c2733}
 #toast{position:fixed;bottom:70px;left:16px;background:#1c2733;border:1px solid #4fc3f7;padding:8px 14px;border-radius:6px}
 #toast:empty{display:none}
 #mode-badge{font-size:28px;font-weight:700;padding:0 12px;border-radius:6px}
@@ -111,3 +111,5 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 16px;min-he
 .csf-tile.pulse{background:#4fc3f7;color:#0b1620;animation:csfpulse .5s ease-in-out 4}
 @keyframes csfpulse{50%{transform:scale(1.15)}}
 #csf-popover{position:absolute;z-index:20;max-width:420px;padding:8px 12px;background:#14202c;border:1px solid #4fc3f7;border-radius:6px;font-size:14px}
+#controls select,#controls input{font:inherit;color:#e8eef4;background:#1c2733;border:1px solid #3a4a5a;border-radius:6px;padding:6px 8px}
+#controls button:disabled{opacity:.5;cursor:wait}
