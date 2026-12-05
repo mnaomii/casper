@@ -87,8 +87,8 @@ def render_svg(track: dict) -> str:
         return PX0 + float(p[0]) * k, PX0 + float(p[1]) * k
 
     nodes = {str(n): (c or {}) for n, c in (room.get("nodes") or {}).items()}
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 460" width="460" height="460" '
-             f'role="img" aria-label="Room map with the estimated path">',
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 460" width="460" height="460" '
+             'role="img" aria-label="Room map with the estimated path">',
              f'<rect x="{PX0}" y="{PX0}" width="{PX_SIDE}" height="{PX_SIDE}" fill="none" stroke="#5a606a" stroke-width="2"/>']
     for z, c in (room.get("zones") or {}).items():
         poly = (c or {}).get("polygon") or []
