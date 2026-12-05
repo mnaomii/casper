@@ -51,6 +51,7 @@
 | B2.13 | Highlight suspicious rows | must | S | C3 | B2.12 | no |
 | B5.1 | Preflight backend: `GET /api/preflight` | must | M | C3 | B1.5, B1.6 | no |
 | B5.2 | `tools/preflight.ps1` + `dashboard/preflight.html` | must | M | C3 | B5.1 | yes (Windows run) |
+| B5.3 | Preflight + dashboard for ext transmitter nodes | must | S | C3 | B5.2, A1.14 | no |
 | B6.5 | CI job `scenarios`: sim scenarios 1-5 | should | M | C3 | B1.9b, B6.1 | no |
 | B6.6 | `tools/ci/check_contract.py` + job `contract` | should | M | C3 | B6.1 | no |
 | B6.7 | CI job `secrets` (gitleaks, `.env` not tracked) | should | S | C3 | B6.1 | no |
@@ -1774,10 +1775,10 @@ One endpoint answers "is the stage setup ready?" with green/red and a reason per
 |---|---|---|
 | `backend` | always | `up, mode=live` |
 | `token` | `rt.token` not starting with `REPLACE_` and `len(token) >= 16` | `token set` / `token is the example value` |
-| `nodes_online` | `state.nodes` has 4 entries all `online` | `4/4 online` |
+| `nodes_online` | `state.nodes` has `len(room_cfg["nodes"])` entries all `online` (B5.3) | `4/4 online` |
 | `channel` | if every node entry has key `channel`: all equal `room_cfg["sensing"]["channel"]`; if no node reports a channel: ok with detail `not reported by nodes` | `all on 11` |
-| `firmware_same` | all node `fw` values equal | `fw 0.3.1` |
-| `link_rates` | every link of `room_cfg["links"]` has `rate_hz >= 30` | `6/6 links >= 30 Hz` |
+| `firmware_same` | all node `fw` values equal; `channel` and `firmware_same` skip `kind: ext` nodes (B5.3) | `fw 0.3.1` |
+| `link_rates` | every link of `room_cfg["links"]` has `rate_hz >= 20`, or `>= 1` if one end is a `kind: ext` node (B5.3) | `5/5 links ok (>= 20 Hz, ext >= 1 Hz)` / `low: 0-1 0.5 Hz (...)` |
 | `calibration_fresh` | `calibration.empty_at` not null and `now - empty_at < 900` | `calibrated 4 min ago` |
 | `agent_connected` | every host in `hosts_cfg["hosts"]` that has a `zone` has `state.agents[host].connected` | `DESK-01 connected` |
 | `agent_lock_roundtrip` | `hub.send_command(host,"lock")` gets a `response.lock` with `ok` within 6 s | `lock ok in 0.4 s` |
@@ -1869,6 +1870,54 @@ none.
 
 ### Definition of done
 Follow docs/WORKFLOW.md: worktree `../wt/<ID>`, branch `<issue#>-<ID>-<slug>`, local checks green, PR with `Closes #<issue#>`, squash merge.
+
+---
+
+## B5.3 · Preflight + dashboard for ext transmitter nodes
+**Role:** B (Platform) · **Priority:** must · **Size:** S · **Milestone:** C3
+**Depends on:** B5.2 (merged), A1.14 (#347) (`nodes[n].kind`) · **Blocks:** T6, T7 (preflight green)
+**Covers (old IDs):** none (new)
+**Read first:** contract §14; `backend/bvl/core/preflight.py`; A1.14
+
+### Goal
+Preflight can turn green on the 2-board layout. Two nodes are a phone and a laptop (`kind: "ext"`): they report no `fw` or `channel`, and their links run at about 1 to 7 lines/s (laptop to C6 about 7, phone to C6 about 6, laptop to CAM about 4, phone to CAM about 1 to 3). The ESP-NOW link `0-3` runs at about 30 to 40 lines/s per direction (measured in #345), not 50, so the old "every link >= 30 Hz" check would sometimes fail it.
+
+### Files
+- Modify: `backend/bvl/core/preflight.py`, its tests, `dashboard/js/map.js` (node label), `dashboard/js/logic.js` if the node count text needs it
+- Do NOT touch: `sensing.*` (A)
+
+### Interface (exact)
+- `_nodes_online`: pass when every node in `snap["nodes"]` is online and their count equals `len(room.yaml nodes)` (no hard-coded 4).
+- `_channel` and `_firmware_same`: only nodes whose `kind` is not `"ext"`.
+- `_link_rates`: a link with an ext node at one end needs >= 1 Hz, other links (ESP-NOW, `0-3`) need >= 20 Hz (not 30: the measured rate is 30 to 40 and drops to about 20 with `RATE 20` on the C6); the message names the failing links.
+- `_nodes_online` count text: "4/4" comes from `len(nodes)`, not a constant.
+- Map: ext nodes are drawn with their `room.yaml` `name` (e.g. "NE laptop", "SE phone") instead of only `N1`/`N2`.
+
+### Steps
+1. Change the checks and the tests (fake snapshot with 2 ESP32 + 2 ext nodes: all green; ext link at 0.5 Hz: red with the link named; ESP-NOW link at 25 Hz: green; at 15 Hz: red).
+2. Map label.
+
+### Acceptance criteria (all must pass)
+- [ ] `pytest` (whole repo) passes; dashboard Node tests pass.
+- [ ] A snapshot with 2 ESP32 + 2 ext nodes, all online, ESP-NOW link 35 Hz and ext links 1.5 to 7 Hz passes `_nodes_online`, `_channel`, `_firmware_same`, `_link_rates`.
+
+### How to test without hardware
+Fake snapshots in the tests.
+
+### HUMAN steps (if any)
+none (T6 runs preflight live).
+
+### Out of scope
+Sensing engine (A1.14).
+
+### Gotchas
+Snapshots from before A1.14 have no `kind`: treat a missing `kind` as `"esp32"`.
+
+### If blocked
+Accept the red rows by name at T7 (the card allows "red items named and accepted").
+
+### Definition of done
+Follow docs/WORKFLOW.md: worktree `../wt/B5.3`, branch `<issue#>-B5.3-<slug>`, local checks green, PR with `Closes #<issue#>`, squash merge.
 
 ---
 
