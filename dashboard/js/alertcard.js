@@ -10,6 +10,11 @@ const el = (tag, cls, text) => {
   return e;
 };
 
+let pinned = null;
+let rerender = () => {};
+// Show a specific alert (not just the newest) until the user returns to the latest.
+export function showAlert(id) { pinned = id; rerender(); }
+
 export function initAlertCard(say = () => {}) {
   store.ackedIds ??= new Set();
   const card = $("#alert-card");
@@ -39,14 +44,20 @@ export function initAlertCard(say = () => {}) {
   link.id = "alert-report-link";
   link.target = "_blank";
   link.rel = "noopener";
-  actions.append(rel, ack, link);
+  const latest = el("a", "", "Back to latest alert");
+  latest.id = "alert-latest";
+  latest.href = "#";
+  latest.hidden = true;
+  latest.onclick = (e) => { e.preventDefault(); showAlert(null); };
+  actions.append(rel, ack, link, latest);
   const head = el("div", "alert-head");
   head.append(sev, time);
   card.replaceChildren(title, head, expl, resp, csf, ev, actions);
 
   let cur = null;
   const render = () => {
-    const a = (cur = pickAlert(store.events, store.ackedIds));
+    const a = (cur = (pinned && store.byId.get(pinned)) || pickAlert(store.events, store.ackedIds));
+    latest.hidden = !pinned || a?.id !== pinned;
     card.className = a ? `sev-${a.severity}` : "";
     if (a) card.dataset.alertId = a.id; else delete card.dataset.alertId;
     title.textContent = a ? a.title : "No active alert";
@@ -84,6 +95,7 @@ export function initAlertCard(say = () => {}) {
     }
   };
   ack.onclick = () => { if (cur) { store.ackedIds.add(cur.id); render(); } };
+  rerender = render;
   onEvent(render);
   onState(render);
   render();
