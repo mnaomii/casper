@@ -140,3 +140,97 @@ def test_door_links_list_counts_an_exit():
 def test_door_links_list_must_not_be_empty():
     with pytest.raises(ValueError):
         DoorStateMachine(DIAMOND, door_link=[])
+# ---------------------------------------------------------------- occupied room (A3.4b)
+def zframes(until, door=(), inside=()):
+    """[(t, z)] at 0.1 s steps. `door`: (start, end, z) on 0-3; `inside`: (start, end, link, z) on other links."""
+    out = []
+    for k in range(int(round(until * 10)) + 1):
+        t = tk(k)
+        z = {link: 0.0 for link in LINKS}
+        for a, b, v in door:
+            if a - 1e-9 <= t <= b + 1e-9:
+                z["0-3"] = v
+        for a, b, link, v in inside:
+            if a - 1e-9 <= t <= b + 1e-9:
+                z[link] = v
+        out.append((t, z))
+    return out
+
+
+def zrun(seq, use_z=True, sm=None):
+    sm = sm or DoorStateMachine(LINKS)
+    events = []
+    for t, z in seq:
+        active = {link: z[link] >= 5.0 for link in LINKS}
+        events += sm.update(active, t, z=z if use_z else None)
+    return events, sm
+
+
+def test_occupied_second_person_in():
+    # person 1 keeps moving on 0-2; person 2 crosses the door, then moves on 1-3 too
+    seq = zframes(9.0, door=[(3.0, 4.0, 15.0)], inside=[(0.0, 9.0, "0-2", 6.0), (4.2, 9.0, "1-3", 6.0)])
+    ev, _ = zrun(seq)
+    assert [e.direction for e in ev] == ["in"]
+    assert ev[0].confidence == pytest.approx(0.45)
+    assert ev[0].t == pytest.approx(6.1)        # door fell at 4.1, decided compare_s later
+
+
+def test_occupied_without_z_is_unchanged():
+    seq = zframes(9.0, door=[(3.0, 4.0, 15.0)], inside=[(0.0, 9.0, "0-2", 6.0), (4.2, 9.0, "1-3", 6.0)])
+    ev, _ = zrun(seq, use_z=False)
+    assert ev == []
+
+
+def test_occupied_one_of_two_leaves():
+    seq = zframes(9.0, door=[(3.0, 4.0, 20.0)], inside=[(0.0, 9.0, "0-2", 6.0), (0.0, 2.9, "1-3", 6.0)])
+    ev, _ = zrun(seq)
+    assert [e.direction for e in ev] == ["out"]
+
+
+def test_occupied_no_change_inside_counts_nothing():
+    seq = zframes(9.0, door=[(3.0, 4.0, 15.0)], inside=[(0.0, 9.0, "0-2", 6.0)])
+    ev, _ = zrun(seq)
+    assert ev == []
+
+
+def test_occupied_door_not_dominant_counts_nothing():
+    seq = zframes(9.0, door=[(3.0, 4.0, 9.0)], inside=[(0.0, 9.0, "0-2", 6.0), (4.2, 9.0, "1-3", 6.0)])
+    ev, _ = zrun(seq)
+    assert ev == []
+
+
+def test_occupied_short_blip_counts_nothing():
+    seq = zframes(9.0, door=[(3.0, 3.1, 15.0)], inside=[(0.0, 9.0, "0-2", 6.0), (3.3, 9.0, "1-3", 6.0)])
+    ev, _ = zrun(seq)
+    assert ev == []
+
+
+def test_empty_room_in_with_z_counts_once():
+    # the normal IN (outside, then inside) must not also be counted by the occupied-room path
+    seq = zframes(9.0, door=[(1.0, 2.4, 15.0)], inside=[(1.9, 9.0, "0-2", 6.0)])
+    ev, _ = zrun(seq)
+    assert [e.direction for e in ev] == ["in"]
+
+
+def test_two_people_one_after_the_other():
+    # 1st enters an empty room (normal IN), keeps moving; 2nd enters 5 s later (occupied-room IN)
+    seq = zframes(14.0, door=[(1.0, 2.4, 15.0), (7.0, 8.0, 18.0)],
+                  inside=[(1.9, 14.0, "0-2", 6.0), (8.2, 14.0, "1-3", 6.0)])
+    ev, _ = zrun(seq)
+    assert [e.direction for e in ev] == ["in", "in"]
+
+
+def test_occupied_room_with_two_door_links():
+    # A1.15 + A3.4b: person 1 keeps moving on 0-3; person 2 comes in past the phone (both door links), then moves on 1-3
+    sm = DoorStateMachine(DIAMOND, door_link=PHONE_LINKS)
+    events = []
+    for k in range(91):
+        t = tk(k)
+        z = {link: 0.0 for link in DIAMOND}
+        z["0-3"] = 6.0
+        if 3.0 - 1e-9 <= t <= 4.0 + 1e-9:
+            z["0-2"], z["2-3"] = 15.0, 14.0
+        if t >= 4.2 - 1e-9:
+            z["1-3"] = 6.0
+        events += sm.update({link: z[link] >= 5.0 for link in DIAMOND}, t, z=z)
+    assert [e.direction for e in events] == ["in"]
