@@ -11,6 +11,7 @@ from bvl.core.config import load_yaml
 from bvl.core.engine import ENGINE_ERROR
 from bvl.core.events import make_event
 from bvl.core.preflight import run_preflight
+from bvl.core.sim import SCENARIOS, run_scenario, scenario_duration
 from bvl.core.report import build_report, render_html, render_md
 from bvl.core.security import report_auth_failure, token_ok
 
@@ -62,6 +63,10 @@ class RecordReq(_Body):
 
 class ApsReq(_Body):
     aps: list[dict]
+
+
+class ScenarioReq(_Body):
+    name: str
 
 
 class ModeReq(_Body):
@@ -274,6 +279,25 @@ def build_router(rt) -> APIRouter:
             rt.bus.publish(make_event("system.mode", source="operator", title=f"Mode: {body.mode.upper()}",
                                       data={"mode": body.mode}, clock=rt.clock))
         return {"mode": body.mode}
+
+    scenario_task: list[asyncio.Task] = []  # at most one running; the list also keeps a strong ref
+
+    @router.get("/api/sim/scenarios")
+    def sim_scenarios():
+        return {"scenarios": [{"name": n, "description": s["description"], "duration_s": scenario_duration(n)}
+                              for n, s in SCENARIOS.items()]}
+
+    @router.post("/api/sim/scenario", dependencies=[Depends(require_token)])
+    async def sim_scenario(request: Request):
+        name = (await parse(request, ScenarioReq)).name
+        if name not in SCENARIOS:
+            raise HTTPException(404, "unknown scenario")
+        if rt.state.mode != "sim":
+            raise HTTPException(409, "switch to sim mode first")
+        if scenario_task and not scenario_task[0].done():
+            raise HTTPException(409, "scenario already running")
+        scenario_task[:] = [asyncio.create_task(run_scenario(rt, name))]
+        return {"started": name, "duration_s": scenario_duration(name)}
 
     if rt.sensing is None:
         log.warning("no sensing engine: /ws/sensing disabled")

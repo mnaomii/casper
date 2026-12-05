@@ -7,6 +7,7 @@ import ast
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -67,6 +68,30 @@ def get_token() -> str | None:
     return None
 
 
+SCENARIO_NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "exfil", "radio"]  # keep in sync with sim.py
+
+
+def run_scenario(args: argparse.Namespace) -> int:
+    token = get_token()
+    if not token:
+        print("BVL_TOKEN not found: set it or create .env")
+        return 2
+    try:
+        r = httpx.post(f"{args.url}/api/sim/scenario", json={"name": args.scenario},
+                       headers={"Authorization": f"Bearer {token}"}, timeout=10)
+    except httpx.HTTPError as e:
+        print(f"cannot reach {args.url}: {e}")
+        return 1
+    if r.is_error:
+        print(r.status_code, r.text)
+        return 1
+    duration = r.json()["duration_s"]
+    print(f"started {args.scenario} ({duration}s)")
+    if args.wait:
+        time.sleep(duration + 1.0)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Inject one event into the backend.")
     p.add_argument("type", nargs="?")
@@ -85,9 +110,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--list-scenarios", action="store_true")
     args = p.parse_args(argv)
 
-    if args.scenario or args.list_scenarios:
-        print("not available until B1.9b")
-        return 2
+    if args.list_scenarios:
+        print(*SCENARIO_NAMES, sep="\n")
+        return 0
+    if args.scenario:
+        return run_scenario(args)
     if not args.type:
         p.error("the following arguments are required: type")
     try:

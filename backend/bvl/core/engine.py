@@ -100,6 +100,9 @@ class RuleEngine:
         self._cooldowns: dict[tuple, float] = {}
         self._errors: dict[tuple, float] = {}
 
+    def reset_cooldowns(self) -> None:
+        self._cooldowns.clear()
+
     async def run(self) -> None:
         while True:
             ev = await self.queue.get()
