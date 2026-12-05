@@ -29,6 +29,7 @@ Decided at C1 (contract §4.2): (a) USB hub to the SOC laptop, or (b) power bank
 - Relay mode runs at `RATE` <= 25: use `RATE 20` (Kconfig default becomes 20 when `BVL_RELAY_MODE=y`). Serial budget at node 0: 12 streams x 20 Hz x ~300 chars = ~72 KB/s, under ~92 KB/s at 921600 baud.
 - A1.10 check in relay mode: `tools\serial_stats.py --seconds 30 --min-rate 16` on node 0's port.
 - Fallback if the relay fails or the rate is too low: option (a) with 2-3 m USB data cables.
+- First day with the boards: follow [bringup.md](bringup.md) (build, IDs, `tools\relay_check.py`).
 
 ## Foil measurements
 

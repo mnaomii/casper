@@ -6,6 +6,8 @@ Usage (repo root, Windows):
 Collects every line from every ESP32 for ``--seconds``, prints per-node line
 rates, the 12 directed CSI link rates and the malformed count, then ``PASS`` or
 ``FAIL <reasons>`` (exit code 0 / 1).
+
+In relay mode (A1.11, default 20 Hz) use ``--min-rate 16``: all lines come from node 0's port.
 """
 
 from __future__ import annotations
@@ -31,15 +33,13 @@ _DROP_PREFIXES = ("dropped", "csi_drop")
 def summarise(items: list[tuple[float, str, str]], seconds: float) -> dict:
     """``items`` = ``[(recv_ts, port, line)]`` -> per-node / per-directed-link rates and error counts."""
     seconds = float(seconds) if seconds and seconds > 0 else 1.0
-    port_node: dict[str, int] = {}
-    port_lines: dict[str, int] = {}
+    lines_by_node: dict[int, int] = {}   # by the node field, not the port: in relay mode (A1.11) one port carries 4 nodes
     csi: dict[int, int] = {}
     hb: dict[int, int] = {}
     directed = {key: 0 for key in DIRECTED}
     malformed = ok = dropped = 0
 
-    for _ts, port, line in items:
-        port_lines[port] = port_lines.get(port, 0) + 1
+    for _ts, _port, line in items:
         before = _parser.STATS["malformed"]
         rec = _parser.parse_line(line)
         if _parser.STATS["malformed"] > before:
@@ -50,7 +50,7 @@ def summarise(items: list[tuple[float, str, str]], seconds: float) -> dict:
         ok += 1
         node = getattr(rec, "node", None)
         if node is not None:
-            port_node.setdefault(port, int(node))
+            lines_by_node[int(node)] = lines_by_node.get(int(node), 0) + 1
         if isinstance(rec, _parser.CsiRecord):
             csi[rec.node] = csi.get(rec.node, 0) + 1
             key = f"{rec.src}->{rec.node}"
@@ -60,10 +60,6 @@ def summarise(items: list[tuple[float, str, str]], seconds: float) -> dict:
         elif isinstance(rec, _parser.LogRecord) and rec.text.strip().lower().startswith(_DROP_PREFIXES):
             dropped += 1
 
-    lines_by_node: dict[int, int] = {}
-    for port, n in port_lines.items():
-        if port in port_node:
-            lines_by_node[port_node[port]] = lines_by_node.get(port_node[port], 0) + n
     nodes = sorted(set(NODES) | set(lines_by_node) | set(csi) | set(hb))
     per_node = {n: {"lines_per_s": round(lines_by_node.get(n, 0) / seconds, 2),
                     "csi_per_s": round(csi.get(n, 0) / seconds, 2),
