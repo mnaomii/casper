@@ -55,6 +55,10 @@ class CalibrateZoneReq(_Body):
     seconds: int = Field(20, ge=1, le=300)
 
 
+class ScanStartReq(_Body):
+    label: str
+
+
 class ChannelReq(_Body):
     channel: int = Field(ge=1, le=13)
 
@@ -216,6 +220,20 @@ def build_router(rt) -> APIRouter:
     async def calibrate_zone(request: Request):
         body = await parse(request, CalibrateZoneReq)
         return await calibrate(lambda s: s.calibrate_zone(body.zone, body.seconds))
+
+    @router.post("/api/control/scan_start", dependencies=[Depends(require_token)])
+    async def scan_start(request: Request):
+        body = await parse(request, ScanStartReq)
+        if rt.sensing is not None and rt.state.armed:
+            return JSONResponse({"detail": "disarm first"}, status_code=409)
+        return await calibrate(lambda s: s.scan(body.label))
+
+    @router.post("/api/control/scan_stop", dependencies=[Depends(require_token)])
+    async def scan_stop():
+        if rt.sensing is None:
+            return JSONResponse({"detail": "sensing not available"}, status_code=503)
+        rt.sensing.stop_scan()
+        return {"ok": True}
 
     @router.post("/api/control/reset_count", dependencies=[Depends(require_token)])
     async def reset_count():

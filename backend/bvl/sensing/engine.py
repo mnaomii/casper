@@ -36,6 +36,7 @@ from bvl.sensing.calibration import (
 from bvl.sensing.csi import CsiLinkTracker
 from bvl.sensing.door import DoorStateMachine
 from bvl.sensing.occupancy import OccupancyTracker, ZoneEvent
+from bvl.sensing.scan import ScanSession
 from bvl.sensing.zones import ZONES, ZoneCalibrator, ZoneClassifier, features
 
 log = logging.getLogger("bvl.sensing")
@@ -117,6 +118,15 @@ class SensingEngine:
         self._zone_cal: ZoneCalibrator | None = None
         self._cal_future: asyncio.Future | None = None
 
+        self._scan: ScanSession | None = None        # A1.16a: only when room.yaml has a `scan:` block
+        self._scan_future: asyncio.Future | None = None
+        scan_cfg = room_cfg.get("scan")
+        if isinstance(scan_cfg, dict):
+            rx_pos = {n: tuple(float(v) for v in (c or {}).get("pos", (0, 0))) for n, c in nodes_cfg.items()
+                      if self.node_kind[int(n)] != "ext"}
+            self._scan = ScanSession(scan_cfg, float((room_cfg.get("room") or {}).get("side_m", 3.0)),
+                                     {int(n): p for n, p in rx_pos.items()}, Path(calibration_path).parent / "scans")
+
         self.ml = None
         if enable_ml:
             from bvl.sensing.ml.live import build_live_ml
@@ -130,6 +140,8 @@ class SensingEngine:
         if isinstance(rec, CsiRecord):
             if rec.src < 0:
                 return
+            if self._scan is not None:
+                self._scan.add(rec.src, rec.node, rec.rssi)
             rx = self._nodes.get(rec.node)
             chip = (rx or {}).get("chip") or "esp32"   # from the receiver's HB; classic layout until the first HB
             amps = decode_csi(rec.hex, rec.first_word_invalid, chip=chip)
@@ -164,6 +176,11 @@ class SensingEngine:
     # ------------------------------------------------------------------ tick
     def tick(self, now: float) -> None:
         self._now = now
+        if self._scan is not None and self._scan.tick(now):
+            self.reset_count()      # the person walking around the room confused the door counter
+            fut, self._scan_future = self._scan_future, None
+            if fut is not None and not fut.done():
+                fut.set_result({"kind": "scan"})
         scores = self.tracker.scores(now)
         stats = self.tracker.link_stats(now)
         self._scores = scores
@@ -189,7 +206,7 @@ class SensingEngine:
 
         Replay mode still runs (the replay must go through the same pipeline).
         """
-        if self._calibration_running() or not self.store.is_calibrated():
+        if self._calibration_running() or self._scan_running() or not self.store.is_calibrated():   # A1.16a: the scan walk is no event
             self._confirmed_zone = None
             return
         z_by_link = {link: (z if z is not None else 0.0) for link, z in self._z.items()}
@@ -306,7 +323,7 @@ class SensingEngine:
         return self._calibrator is not None
 
     def begin_calibrate_empty(self, seconds: int) -> None:
-        if self._calibration_running():
+        if self._calibration_running() or self._scan_running():
             raise RuntimeError("calibration already running")
         self._calibrator = EmptyCalibrator(self.links, seconds, ticks_per_s=TICKS_PER_S,
                                            optional_links=self._optional_links())
@@ -330,7 +347,7 @@ class SensingEngine:
             raise ValueError(f"unknown zone {zone!r}; expected one of {ZONES}")
         if not self.store.is_calibrated():
             raise CalibrationError("calibrate empty room first")
-        if self._calibration_running():
+        if self._calibration_running() or self._scan_running():
             raise RuntimeError("calibration already running")
         self._zone_cal = ZoneCalibrator(zone, seconds, gate_sum=float(self.cfg["zone_gate_sum"]))
 
@@ -339,6 +356,29 @@ class SensingEngine:
         fut = asyncio.get_running_loop().create_future()
         self._cal_future = fut
         return await fut
+
+    def _scan_running(self) -> bool:
+        return self._scan is not None and self._scan.active
+
+    def begin_scan(self, label: str) -> None:
+        if self._scan is None:
+            raise ValueError("scan not configured")
+        if self._calibration_running() or self._scan.active:
+            raise RuntimeError("scan or calibration already running")
+        self._scan.begin(label)
+
+    async def scan(self, label: str) -> dict:
+        self.begin_scan(label)
+        fut = asyncio.get_running_loop().create_future()
+        self._scan_future = fut
+        return await fut
+
+    def stop_scan(self) -> None:
+        if self._scan is not None:
+            self._scan.stop()
+        fut, self._scan_future = self._scan_future, None
+        if fut is not None and not fut.done():
+            fut.set_result({"kind": "scan", "stopped": True})
 
     def load_calibration(self, path: str | Path | None = None) -> bool:
         if path is not None:
@@ -413,6 +453,8 @@ class SensingEngine:
             "nodes": nodes,
             "calibration": calibration,
         }
+        if self._scan is not None:
+            frag["scan"] = self._scan.fragment()
         if self.ml is not None:
             frag["ml"] = self.ml.fragment(int(self.occupancy.count))
         return frag
