@@ -39,6 +39,22 @@ menu "Body-vs-Logs"
             ESP-NOW instead of printing; node 0 (on USB) prints them unchanged. Flash all four
             nodes with the same setting. Use RATE 20.
 
+    config BVL_EXT_TX_MODE
+        bool "Accept CSI from phones / laptops (TX, SEEN commands)"
+        depends on !BVL_ENABLE_RADIOWATCH
+        default n
+        help
+            For tests with a single ESP32: CSI from any 2.4 GHz device on the channel (a phone hotspot,
+            laptops sending packets to it) is reported as source slot 1..3 once bound with
+            `TX <slot> <mac>`. `SEEN` lists the transmitters heard. Turns on promiscuous mode,
+            so it cannot be combined with the radio watch (one promiscuous callback only).
+
+    config BVL_EXT_MAX_HZ
+        int "Max CSI lines per external transmitter per second"
+        depends on BVL_EXT_TX_MODE
+        range 1 100
+        default 10
+
     config BVL_FW_VERSION
         string "Firmware version reported in boot and HB lines"
         default "0.1.0"

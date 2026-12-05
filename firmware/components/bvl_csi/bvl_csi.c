@@ -151,20 +151,38 @@ static void on_csi(void *ctx, wifi_csi_info_t *info)
         return;
     }
     int src = node_for_mac(info->mac);
+    bool ext = false;
+#if CONFIG_BVL_EXT_TX_MODE
+    if (src < 0) {
+        src = bvl_ext_src_for_mac(info->mac, info->rx_ctrl.timestamp);
+        if (src == -2) {
+            return;                 // external transmitter over its line-rate cap
+        }
+        ext = src > 0;
+    }
+#endif
+    (void)ext;                      // only read when relay or external-transmitter mode is on
     if (src < 0) {
         atomic_fetch_add(&s_drop_unknown, 1);
         return;
     }
     int32_t seq = (int32_t)s_nodes[src].last_seq;
+#if CONFIG_BVL_EXT_TX_MODE
+    if (ext) {
+        seq = (int32_t)bvl_ext_next_seq(src);
+    }
+#endif
 #if CONFIG_BVL_RELAY_MODE
     // Relay frames come from known MACs too: only our probes may produce CSI lines (A1.11).
-    if (info->payload == NULL || info->payload_len < ESPNOW_BODY_OFFSET + sizeof(bvl_probe_t) ||
-        memcmp(info->payload + ESPNOW_BODY_OFFSET, "BVL1", 4) != 0) {
+    if (!ext && (info->payload == NULL || info->payload_len < ESPNOW_BODY_OFFSET + sizeof(bvl_probe_t) ||
+        memcmp(info->payload + ESPNOW_BODY_OFFSET, "BVL1", 4) != 0)) {
         return;
     }
-    bvl_probe_t probe;
-    memcpy(&probe, info->payload + ESPNOW_BODY_OFFSET, sizeof probe);
-    seq = (int32_t)probe.seq;
+    if (!ext) {
+        bvl_probe_t probe;
+        memcpy(&probe, info->payload + ESPNOW_BODY_OFFSET, sizeof probe);
+        seq = (int32_t)probe.seq;
+    }
 #endif
     const wifi_pkt_rx_ctrl_t *rx = &info->rx_ctrl;
     item.f.src = (int8_t)src;
@@ -511,6 +529,9 @@ esp_err_t bvl_csi_start(void)
 
 #if CONFIG_BVL_RELAY_MODE
     bvl_relay_start();              // nodes 1..3: output hook to node 0; node 0: relay receiver (A1.11)
+#endif
+#if CONFIG_BVL_EXT_TX_MODE
+    bvl_ext_start();                // phones / laptops as transmitters (TX, SEEN commands)
 #endif
 
     s_csi_q = xQueueCreate(CSI_QUEUE_LEN, sizeof(csi_item_t));
