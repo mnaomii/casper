@@ -11,6 +11,7 @@ the user's desk?) -> session only on an explicit ``allow``. Anything else is a 4
 from __future__ import annotations
 
 import logging
+import math
 import os
 import secrets
 import sys
@@ -28,6 +29,7 @@ from fastapi.templating import Jinja2Templates  # noqa: E402
 
 import users as users_mod  # noqa: E402
 from backend_client import BackendClient  # noqa: E402
+from ratelimit import LoginLimiter  # noqa: E402
 
 log = logging.getLogger("portal")
 
@@ -124,7 +126,7 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def create_app(users_path: str | Path | None = None, backend=None, clock=time.time) -> FastAPI:
+def create_app(users_path: str | Path | None = None, backend=None, clock=time.time, limiter=None) -> FastAPI:
     if backend is None:
         token = os.environ.get("BVL_TOKEN")
         if not token:
@@ -135,6 +137,7 @@ def create_app(users_path: str | Path | None = None, backend=None, clock=time.ti
     app.state.users = users_mod.load_users(users_path or DEFAULT_USERS_PATH)
     app.state.backend = backend
     app.state.sessions = SessionStore(clock=clock)
+    app.state.limiter = limiter if limiter is not None else LoginLimiter(clock=clock)
     app.mount("/static", StaticFiles(directory=str(_HERE / "static")), name="static")
 
     @app.get("/healthz")
@@ -153,15 +156,28 @@ def create_app(users_path: str | Path | None = None, backend=None, clock=time.ti
     @app.post("/login")
     async def login(request: Request, username: str = Form(""), password: str = Form("")):
         ip = _client_ip(request)
+        limiter = request.app.state.limiter
+        if limiter.is_blocked(ip):  # no password check and no auth.attempt while locked out (C2.6)
+            secs = max(1, limiter.retry_after(ip))
+            mins = math.ceil(secs / 60)
+            log.info("login ip=%s decision=locked_out retry_after=%s", ip, secs)
+            return templates.TemplateResponse(
+                request, "login.html",
+                {"message": f"Too many failed attempts. Try again in {mins} minute{'s' if mins != 1 else ''}."},
+                status_code=429, headers={DECISION_HEADER: "locked_out", "Retry-After": str(secs)})
         user = username.strip().lower()
         ok = users_mod.authenticate(request.app.state.users, user, password)
         await _post_attempt(request.app.state.backend, user, ip, ok)
         if not ok:
+            limiter.record_failure(ip)
             log.info("login user=%s ip=%s decision=bad_password", user[:40], ip)
             return templates.TemplateResponse(
                 request, "login.html", {"message": BAD_PASSWORD_TEXT},
                 status_code=401, headers={DECISION_HEADER: "bad_password"})
-        return await _presence_gate(request, user, ip)
+        resp = await _presence_gate(request, user, ip)
+        if resp.headers.get(DECISION_HEADER) == "allow":
+            limiter.reset(ip)
+        return resp
 
     async def _presence_gate(request: Request, user: str, ip: str):
         entry = request.app.state.users.get(user) or {}
