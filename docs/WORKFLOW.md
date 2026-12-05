@@ -93,7 +93,7 @@ gh pr checks --watch                     # optional: watch CI
 - **Always turn on auto-merge right after `gh pr create`.** Nobody has to wait for CI and click Merge: GitHub merges as soon as `test` and `lint` pass, even if your AI session has ended.
 - The PR body **must** contain `Closes #<issue>`: merging then closes the issue and the board moves the card to **Done** automatically.
 - CI red → fix it in the **same worktree**, push again. Don't open a new issue for a CI fix.
-- No mandatory approval: **CI green is the gate**, for every task including the cyber/security ones (rules, desk agent, portal auth). No human read-through is needed before merging; auto-merge merges as soon as CI passes.
+- No mandatory approval: **CI green is the gate**. Exception: AI-written security logic (rules, desk agent, portal auth) gets a quick human read-through by its owner before merging.
 
 ## 7. Merge and clean up
 

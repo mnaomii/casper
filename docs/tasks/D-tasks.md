@@ -2121,10 +2121,11 @@ Sections of `docs/csf-coverage.md` (level-2 headings, in this order): `## Covera
 2. Fill implemented-by and tested-by from the facts above and the repo.
 3. Write the paragraphs, the scenario lines, the slide text.
 4. Write and run the test.
-5. Optional, does not block merging: C may review the mapping after merge (card C6.5).
+5. HUMAN: C reviews the mapping (contract §3: C reviews §24); record "reviewed by C" in the PR.
 
 ### Acceptance criteria (all must pass)
 - [ ] `pytest backend/tests/test_csf_doc.py -q` → pass.
+- [ ] C's review comment is on the PR.
 - [ ] `pytest` (whole repo) passes.
 
 ### How to test without hardware
