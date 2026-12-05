@@ -39,6 +39,8 @@ Linux/macOS:
 
 From the repo root: `pytest`
 
+Before every PR run `tools/check.ps1` / `tools/check.sh`: the same checks as CI (pytest, ruff, dashboard). Needs `pip install ruff` once; node is optional locally. In a worktree, point it at the main checkout's venv: `$env:PYTHON="..\..\polihack-v20\.venv\Scripts\python.exe"` (bash: `PYTHON=../../polihack-v20/.venv/bin/python`).
+
 ## Team
 - Injineru de Sistem : [@Cosma06](https://github.com/Cosma06)
 - Tech Lead : [@mnaomii](https://github.com/mnaomii)
