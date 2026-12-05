@@ -63,6 +63,7 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 |---|---|---|
 | `auth.lock` | C1.3 | lock screen appeared (`LogonUI.exe` running for >= 1 s); `data.by` = `bvl` if our `lock` command caused it (within 4 s), else `user` |
 | `auth.unlock` | C1.3 | lock screen gone for >= 1 s; `data.user` = `agent.yaml` `user` |
+| `net.upload_spike` | C1.8 | host upload above `exfil.min_rate_bps` for `exfil.sustain_s` to a destination NOT in the upload allowlist; names the process (pid, exe, remote ip/port, rate, bytes since the spike began). At most once per 10 s per pid |
 
 ## Config keys (`agent/agent.yaml`)
 
@@ -80,6 +81,20 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 | `modules` | `[usb_monitor]` | optional modules `agent/modules/<name>.py` |
 | `module_cfg` | `{}` | per-module config |
 | `windows_security_log` | `false` | read the Windows Security log (needs elevation) |
+
+## Upload allowlist (`config/allowlist.yaml`, C1.8)
+
+`upload_allowlist` lists destinations whose uploads never raise `net.upload_spike` (for example a backup to the SOC):
+
+```yaml
+upload_allowlist:
+  - {name: "SOC / backup server", cidr: "192.168.43.10/32"}
+  - {name: "Microsoft update", domains: ["*.windowsupdate.com", "*.microsoft.com"]}
+```
+
+- `cidr`: any IPv4/IPv6 network.
+- `domains`: resolved ONCE when the agent starts (never during sampling). A wildcard `*.x.com` is approximated by the addresses of `x.com` itself; CDN addresses can differ, so prefer `cidr` for anything important. Restart the agent after editing the file.
+- Missing file: a WARNING is logged and every destination is untrusted.
 
 ## Modules (C1.11)
 
