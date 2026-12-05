@@ -6,31 +6,58 @@
 --sans:"Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);
-display:grid;grid-template-rows:auto auto 1fr auto;min-height:100vh}
+display:grid;grid-template-rows:auto 1fr;min-height:100vh}
 a{color:var(--muted)}
 a:hover{color:var(--text)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:32px;cursor:pointer}
 button:hover{border-color:var(--muted)}
 #topbar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);font-size:13px}
+#brand{font-size:16px;font-weight:600}
+#status{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;color:var(--muted)}
+#btn-arm{border-radius:999px;font-weight:600;min-height:30px}
+#btn-arm[data-armed=true]::before{content:"● ";color:var(--ok)}
+#btn-arm[data-armed=false]::before{content:"○ "}
 #conn-status::before{content:"● "}
 body.online #conn-status{color:var(--ok)}
 body:not(.online) #conn-status{color:var(--crit)}
-#csf-strip{display:flex;gap:8px;padding:10px 16px 0}
-.csf-tile{min-width:44px;text-align:center;padding:2px 10px;border:1px solid var(--line);border-radius:6px;font:600 13px var(--mono);color:var(--muted)}
-main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 16px;min-height:0}
-#map-panel,#right-col{min-width:0}
-#floor-map{width:100%;height:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-#alert-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+main{padding:16px;min-width:0}
+/* B2.16 Live tab: summary + KPIs on top, then Logs vs Room | room map | open incident */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.card h2{margin:0 0 10px;font-size:16px;font-weight:600}
+.card-label,.kpi-label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card-label span{font-weight:400;letter-spacing:0;text-transform:none}
+.mono{font-family:var(--mono)}
+#summary-row,#live-cols{display:flex;flex-wrap:wrap;gap:16px}
+#summary-row{margin-bottom:16px}
+#summary{flex:2 1 420px}
+#summary p{margin:8px 0 0;font-size:15px;line-height:1.55}
+.kpi{flex:1 1 160px;display:flex;flex-direction:column;gap:4px}
+.kpi-value{font-size:30px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi-value[data-sev=medium]{color:var(--med)}
+.kpi-value[data-sev=high]{color:var(--high)}
+.kpi-value[data-sev=critical]{color:var(--crit)}
+.kpi-sub{font-size:12px;color:var(--muted)}
+#live-cols{align-items:flex-start}
+#lvb-col{flex:3 1 380px}
+#map-panel{flex:4 1 420px}
+#incident-col{flex:2 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.scroll-x{overflow-x:auto}
+#floor-map{display:block;width:100%;height:auto;max-height:calc(100vh - 300px)} /* whole room above the fold */
+#desk-card{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#desk-status{color:var(--muted)}
+.desk-actions{margin-left:auto;display:flex;gap:8px}
+#alert-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 #alert-card p{margin:8px 0}
 #alert-title{margin:0;font-size:20px;font-weight:600}
 #alert-time,.tl-time,.lvb-time{font:13px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
-#tabs{display:flex;gap:6px;margin-bottom:10px}
+#tabs{display:flex;gap:4px}
 #tabs button{background:transparent;border-color:transparent;color:var(--muted)}
 #tabs button[aria-selected=true]{background:var(--raised);color:var(--text);font-weight:600}
 #timeline-filters{display:flex;gap:6px;margin-bottom:8px}
 .chip-filter{border-radius:999px;font-size:13px;min-height:28px;padding:2px 12px}
-#timeline{list-style:none;margin:0;padding:0;max-height:60vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.chip-filter[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--bg)}
+#timeline{list-style:none;margin:0;padding:0;max-height:calc(100vh - 150px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .tl-row{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .tl-layer{font:12px var(--mono);color:var(--muted)}
 .tl-title{flex:1}
@@ -48,7 +75,9 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 16px;min-h
 #timeline.hidden-layer-radio .layer-radio,
 #timeline.hidden-layer-response .layer-response{display:none}
 .chip-filter.off{opacity:.5;text-decoration:line-through}
-#controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:var(--panel);font-size:13px}
+.setup{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.setup-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.setup label{display:flex;align-items:center;gap:8px;color:var(--muted)}
 #toast{position:fixed;z-index:11;bottom:70px;left:16px;background:var(--raised);border:1px solid var(--line);padding:8px 14px;border-radius:8px}
 #toast:empty{display:none}
 #mode-badge{font:700 12px var(--mono);letter-spacing:.06em;padding:3px 8px;border-radius:4px}
@@ -72,7 +101,7 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 16px;min-h
 #lvb-table,#cov-table{width:100%;border-collapse:collapse;font-size:14px;background:var(--panel)}
 #cov-table td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .lvb-row td{padding:8px 10px;border-bottom:1px solid var(--line);border-left:0}
-.lvb-check{font-size:14px;font-weight:700}
+.lvb-check{font-size:14px;font-weight:700;white-space:nowrap}
 .check-ok .lvb-check{color:var(--ok)}
 .check-warn .lvb-check{color:var(--high)}
 .check-bad{background:var(--crit-bg)}
@@ -109,22 +138,19 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 16px;min-h
 #floor-map circle[data-status=online]{fill:var(--ok)}
 #floor-map circle[data-status=offline]{fill:var(--crit)}
 #floor-map circle[data-status=unknown]{fill:#5b616b}
-#occupancy{font-size:28px;font-weight:600;transform-origin:left center} /* the pulse grew off-screen from the centre */
+#occupancy{transform-origin:left center} /* the pulse grew off-screen from the centre */
 #door-marker{stroke:var(--muted)} /* CSS beats map.js's white stroke attribute, so the white IN/OUT arrow stays readable */
-#occupancy::before{content:"Occupancy: ";font-weight:400;font-size:13px;color:var(--muted)}
 #door-arrow path{fill:none;stroke:var(--text);stroke-width:4}
 #door-arrow text{fill:var(--text);font-weight:700;font-size:16px}
 #door-arrow[data-direction=out]{transform-box:fill-box}
 #door-arrow[data-direction=out] path{transform:scaleX(-1)}
 #occupancy.pulse{animation:occ-pulse .5s ease-in-out 3}
 @keyframes occ-pulse{50%{transform:scale(1.2)}}
-.csf-tile,.csf-chip{cursor:pointer}
-.csf-tile.pulse{background:var(--raised);color:var(--text);border-color:var(--muted);animation:csfpulse .5s ease-in-out 4}
-@keyframes csfpulse{50%{transform:scale(1.1)}}
-@media (prefers-reduced-motion:reduce){#occupancy.pulse,.csf-tile.pulse{animation:none}}
+.csf-chip{cursor:pointer}
+@media (prefers-reduced-motion:reduce){#occupancy.pulse{animation:none}}
 #csf-popover{position:absolute;z-index:20;max-width:420px;padding:8px 12px;background:var(--raised);border:1px solid var(--line);border-radius:8px;font-size:13px}
-#controls select,#controls input{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-#controls button:disabled{opacity:.5;cursor:wait}
+.setup select,.setup input{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+button:disabled{opacity:.5;cursor:wait}
 /* bottom-right, compact: covers old timeline rows instead of the floor map */
 #dev-panel{position:fixed;bottom:0;right:0;max-height:40vh;overflow:auto;max-width:420px;display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:var(--bg);border:1px solid #d500f9;z-index:10}
 #dev-panel button{font-size:13px;padding:3px 8px;min-height:28px}

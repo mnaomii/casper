@@ -28,11 +28,18 @@ export function initControls(say) {
     return "Calibration started (30 s): keep the room empty";
   });
 
+  // Top-bar pill: shows the state, a click flips it.
   const arm = $("#btn-arm");
-  const showArm = () => { arm.textContent = store.state && store.state.armed ? "Disarm" : "Arm"; };
+  const showArm = () => {
+    const on = !!store.state?.armed;
+    arm.textContent = on ? "Armed" : "Disarmed";
+    arm.dataset.armed = String(on);
+    arm.title = on ? "Click to disarm" : "Click to arm";
+  };
   onState(showArm);
   showArm();
   wire("#btn-arm", async () => {
+    if (store.state?.armed && !sure("Disarm Casper?")) return "Cancelled";
     const r = await post(store.state && store.state.armed ? "disarm" : "arm");
     store.state = r;
     showArm();
