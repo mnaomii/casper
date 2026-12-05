@@ -42,4 +42,11 @@ else
   echo "WARNING: node missing, dashboard JS not checked (CI will check)"
 fi
 
+echo "== scenarios"
+PORT=$("$PY" -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])")
+BVL_TOKEN=check-token BVL_SALT=check-salt BVL_START_MODE=sim "$PY" -m uvicorn app:app --app-dir backend   --host 127.0.0.1 --port "$PORT" >/dev/null 2>&1 &
+BACKEND_PID=$!
+trap 'kill $BACKEND_PID 2>/dev/null || true' EXIT
+BVL_TOKEN=check-token "$PY" tools/ci/run_scenarios.py --base "http://127.0.0.1:$PORT"
+
 echo "ALL CHECKS PASSED"
