@@ -120,10 +120,10 @@ def scan_pywifi(wait_s: float = 4.0) -> list[Ap]:
 
 
 def scan_wlanapi(wait_s: float = 4.0) -> list[Ap]:
-    """D4.3b fallback: delegates to radio/wlanapi_scan.py scan(); empty until that module exists."""
+    """D4.3b fallback: radio/wlanapi_scan.py scan() converted to Ap (privacy bit only, see its docstring)."""
     try:
         try:
-            from radio import wlanapi_scan  # noqa: PLC0415 - imported as a package
+            import radio.wlanapi_scan as wlanapi_scan  # noqa: PLC0415 - imported as a package
         except ImportError:
             import wlanapi_scan  # noqa: PLC0415 - run as a script (radio/ is sys.path[0])
     except ImportError:
@@ -131,10 +131,28 @@ def scan_wlanapi(wait_s: float = 4.0) -> list[Ap]:
             _warned["wlanapi"] = True
             log.warning("wlanapi backend not available yet (D4.3b)")
         return []
-    return wlanapi_scan.scan(wait_s)
+    aps = []
+    for r in wlanapi_scan.scan(wait_s):
+        if not r["ssid"]:
+            continue
+        try:
+            bssid = normalise_mac(r["bssid"])
+        except ValueError:
+            continue
+        aps.append(Ap(r["ssid"], bssid, freq_to_channel(int(r["freq_khz"])),
+                      "Unknown-Secured" if r["privacy"] else "Open", int(r["rssi"])))
+    return aps
 
 
 _warned: dict = {}
+
+
+def _scan_wlanapi_safe() -> list[Ap]:
+    try:
+        return scan_wlanapi()
+    except Exception as e:  # noqa: BLE001 - not Windows, Location off, no adapter: same handling
+        log.warning("wlanapi scan failed: %s: %s", type(e).__name__, e)
+        return []
 
 
 def get_token() -> str | None:
@@ -181,9 +199,9 @@ def run_scan(args, backend_state: dict, protected, own, last_sent: dict, post, c
         if use == "auto":
             backend_state["empty"] = 0 if aps else backend_state.get("empty", 0) + 1
             if backend_state["empty"] >= 2:
-                aps = scan_wlanapi()
+                aps = _scan_wlanapi_safe()
     elif use == "wlanapi":
-        aps = scan_wlanapi()
+        aps = _scan_wlanapi_safe()
 
     if args.show_protected:
         names = {p["ssid"] for p in protected}
