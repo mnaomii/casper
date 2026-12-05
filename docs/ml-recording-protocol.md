@@ -91,3 +91,20 @@ Start and end every session with 10 s of empty room (`0`).
 - **Separate sessions:** windows from the same session look almost identical. Mixing them between training and testing inflated accuracy from about 57 % to about 100 % in the literature, so the evaluation leaves whole sessions out.
 - **Keeping still:** a person who doesn't move barely changes the CSI. Without still examples, the models learn "empty" for them.
 - **Fixed positions:** the CSI pattern depends on where each device stands. Moving one is like moving to a new room.
+
+## Odd-behaviour score (ML8, #379)
+The anomaly score is trained on the normal sessions above and only **evaluated** on odd ones. To measure it, record two short extra sessions (about 3 min each, 10 s empty at both ends):
+
+| Session (`--scenario`) | What | Keys |
+|---|---|---|
+| `ml-foil` | Someone works normally; wrap one board in foil for 30 s, unwrap it; repeat with the other board | `f` when wrapped, `r` when removed |
+| `ml-tailgate` | Walker A enters, B follows close behind (tailgate); both leave; repeat 3 times | `t` as B crosses the door |
+
+Then train (every session, the odd ones included: their odd intervals are kept out of training):
+```powershell
+.venv\Scripts\python.exe tools\ml\train_anomaly.py --empty recordings\ml-empty-a-<HHMMSS>.jsonl `
+    --session recordings\ml-zones-a-<HHMMSS>.jsonl recordings\ml-zones-a-<HHMMSS>.labels.jsonl `
+    --session ... `
+    --out data\ml\anomaly_model.npz --report data\ml\anomaly_report.json
+```
+It prints false alarms per hour on held-out normal sessions and recall / latency for foil and tailgate. With under an hour of normal data, "1 false alarm per hour" means none at all on what was recorded.
