@@ -15,7 +15,7 @@ const octet = (ip) => (typeof ip === "string" && ip.includes(".") ? ip.split("."
 export function logSays(ev) {
   const d = ev.data || {};
   switch (ev.type) {
-    case "badge.swipe": return `Badge: ${q(d.holder)} (${d.authorized ? "authorized" : "denied"})`;
+    case "badge.swipe": return `Badge${d.emulated ? " (emulated)" : ""}: ${q(d.holder)} (${d.authorized ? "authorized" : "denied"})`;
     case "auth.unlock": return `Unlock ${q(ev.host)} (${q(d.user)})`;
     case "auth.lock": return `Lock ${q(ev.host)} (${q(d.user)})`;
     case "auth.login": return `Login ${q(d.user)} from .${octet(d.source_ip)} (${q(d.decision)})`;

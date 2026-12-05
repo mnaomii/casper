@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--BVL_TOKEN_SCRIPT-->
+<title>Casper: badge reader (emulated)</title>
+<style>
+  /* D1.6 tap page, Ink palette (dashboard/style.css): grey, colour only for state */
+  body { margin: 0 auto; max-width: 28rem; padding: 20px 16px; background: #0b0c0e; color: #e6e8eb; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  p { color: #8b919a; margin: 0 0 16px; font-size: 14px; }
+  :focus-visible { outline: 2px solid #f2b544; outline-offset: 2px; }
+  #bt-cards { display: grid; gap: 12px; }
+  .bt-card { font: inherit; font-size: 20px; font-weight: 600; text-align: left; padding: 18px 16px; min-height: 72px; border-radius: 12px;
+    border: 1px solid #262a30; background: #1a1d21; color: inherit; cursor: pointer; }
+  .bt-card small { display: block; font-size: 13px; font-weight: 400; color: #8b919a; }
+  .bt-card.bt-auth { border-left: 6px solid #3fd69a; }
+  .bt-card.bt-denied { border-left: 6px solid #ff5a5f; }
+  .bt-card:active { background: #262a30; }
+  #bt-result { min-height: 28px; margin-top: 16px; font-weight: 600; }
+  #bt-result.bt-ok { color: #3fd69a; }
+  #bt-result.bt-fail { color: #ff5a5f; }
+  label { display: block; margin-top: 24px; color: #8b919a; font-size: 13px; }
+  input { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #262a30; background: #1a1d21; color: inherit; width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<h1>Badge reader (emulated)</h1>
+<p>Software stand-in for the RC522 at the door. Tap a card, then walk through the door.</p>
+<div id="bt-cards"></div>
+<div id="bt-result"></div>
+<label id="bt-token-row" hidden>Token (BVL_TOKEN): <input type="password" id="bt-token" autocomplete="off"></label>
+<script type="module" src="js/badge.js"></script>
+</body>
+</html>

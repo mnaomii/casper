@@ -1,10 +1,16 @@
+# Demo cards only, made-up UIDs (docs/privacy.md). There is no RC522 reader: the
+# emulated reader (dashboard/badge.html, card D1.6) taps these UIDs in software.
 badges:
-  - uid: "04A1B2C3"        # TODO(D1.5 HUMAN): replace with the real UID printed by badge_test
+  - uid: "04A1B2C3"        # made-up demo UID
     holder: "Ana"
     authorized: true
     zones: [door, desk]
-  - uid: "93F00A11"        # TODO(D1.5 HUMAN)
+  - uid: "93F00A11"        # made-up demo UID
     holder: "Bogdan"
     authorized: true
     zones: [door, desk, rack]
-# any UID not listed = unknown -> alert.badge_denied
+  - uid: "5E7D0C21"        # made-up demo UID: a known card without access
+    holder: "Mihai"
+    authorized: false
+    zones: []
+# any UID not listed = unknown -> alert.badge_denied (the tap page's "Unknown card" uses 0BADCA4D)

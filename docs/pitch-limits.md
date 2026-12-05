@@ -27,3 +27,7 @@ Yes. The backend writes the API token into the dashboard page so the buttons wor
 ## Can someone sniff the agent's connection?
 
 The agent talks to the SOC over plain `ws://`, so someone on the same network could in principle capture the token in its first message. We reduce that risk by using our own private hotspot instead of the venue Wi-Fi. Production would use `wss://` with mutual authentication, so the token never crosses the network in clear text.
+
+## Is the badge reader real?
+
+No. We have no RC522, so the badge reader is emulated in software: a tap page sends the same `BADGE` record the reader would, and the timeline marks those swipes "(emulated)". Production would use a real door reader.
