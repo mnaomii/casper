@@ -71,3 +71,17 @@ def test_heatmap_ids_present(dom_id):
 def test_heatmap_js_contents():
     assert "/ws/sensing" in JS
     assert "<canvas" in HTML
+
+
+# A5.4: live confusion view
+CONF_IDS = ["confusion", "btn-confusion-reset"] + [f"btn-true-{z}" for z in ["door", "desk", "workbench", "rack", "empty"]]
+
+
+@pytest.mark.parametrize("dom_id", CONF_IDS)
+def test_confusion_ids_present(dom_id):
+    assert f'id="{dom_id}"' in HTML
+
+
+def test_confusion_js_contents():
+    for needle in ("predictedZone", "countConfusion", "confReset", "keydown", '"empty"', '"none"'):
+        assert needle in JS, needle

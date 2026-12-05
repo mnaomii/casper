@@ -1,4 +1,4 @@
-// Sensing debug page (cards A5.1, A5.2, A5.3): live per-link z charts, rate, RSSI, node status, calibration wizard.
+// Sensing debug page (cards A5.1, A5.2, A5.3, A5.4): live per-link z charts, rate, RSSI, node status, calibration wizard.
 // Data: /ws/ui {"kind":"state"} messages at 5 Hz, or a local generator with ?mock=1.
 "use strict";
 
@@ -109,6 +109,7 @@ function onState(state) {
   setBanner(lastState.sensing);
   renderStatus();
   renderWizard(lastState);
+  countConfusion(lastState);
   if (typeof window.onSensingState === "function") window.onSensingState(lastState);
 }
 
@@ -139,7 +140,20 @@ function mockState() {
   });
   const nodes = {};
   NODES.forEach((n) => { nodes[n] = { online: true, last_seen: Date.now() / 1000, chip: "esp32", fw: "0.1.0", rx_rate: 150, port: "COM" + (5 + Number(n)), channel: 11 }; });
-  return { ts: Date.now() / 1000, mode: "sim", sensing: mock.sensing, occupancy: links["0-3"].active ? 1 : 0, links, nodes, calibration: mock.calibration };
+  // A5.4 mock: a person walks door -> desk -> workbench -> rack -> away (8 s each); the "classifier"
+  // is right about 80 % of the time, otherwise it reports a random zone or nothing.
+  const walk = ["door", "desk", "workbench", "rack", null];
+  const truth = walk[Math.floor(t / 8) % walk.length];
+  let predicted = truth;
+  if (Math.random() < 0.2) {
+    const pick = Math.floor(Math.random() * (walk.length));
+    predicted = walk[pick];
+  }
+  const zones = {};
+  ["door", "desk", "workbench", "rack"].forEach((z) => {
+    zones[z] = { occupied: z === predicted, presumed: false, last_motion: z === predicted ? Date.now() / 1000 : null, score: z === predicted ? 0.8 : 0.05 };
+  });
+  return { ts: Date.now() / 1000, mode: "sim", sensing: mock.sensing, occupancy: predicted ? 1 : 0, zones, links, nodes, calibration: mock.calibration };
 }
 
 function startMock() {
@@ -277,6 +291,86 @@ function initWizard() {
   renderWizard(null);
 }
 
+// ---------------------------------------------------------------- live confusion (A5.4)
+const CONF_ROWS = ["door", "desk", "workbench", "rack", "empty"];      // true label
+const CONF_COLS = ["door", "desk", "workbench", "rack", "none"];       // predicted
+const CONF_KEYS = { "1": "door", "2": "desk", "3": "workbench", "4": "rack", "0": "empty" };
+let confTrue = null;
+let confCounts = {};
+
+function confReset() {
+  confCounts = {};
+  CONF_ROWS.forEach((r) => { confCounts[r] = {}; CONF_COLS.forEach((c) => { confCounts[r][c] = 0; }); });
+  renderConfusion();
+}
+
+// Predicted zone = first zone (door, desk, workbench, rack) with occupied: true, else "none".
+function predictedZone(state) {
+  const zones = (state && state.zones) || {};
+  for (const z of ["door", "desk", "workbench", "rack"]) {
+    if (zones[z] && zones[z].occupied) return z;
+  }
+  return "none";
+}
+
+function isCorrect(row, col) {
+  return row === col || (row === "empty" && col === "none");
+}
+
+function countConfusion(state) {
+  if (!confTrue) return;              // only count while a true label is set
+  confCounts[confTrue][predictedZone(state)] += 1;
+  renderConfusion();
+}
+
+function pct(num, den) {
+  return den ? Math.round((100 * num) / den) + " %" : "n/a";
+}
+
+function renderConfusion() {
+  const table = el("confusion");
+  if (!table) return;
+  let html = "<tr><th>true \\ predicted</th>" + CONF_COLS.map((c) => "<th>" + c + "</th>").join("") + "<th>accuracy</th></tr>";
+  let okAll = 0, totalAll = 0;
+  CONF_ROWS.forEach((r) => {
+    let ok = 0, total = 0;
+    const cells = CONF_COLS.map((c) => {
+      const n = confCounts[r][c];
+      total += n;
+      if (isCorrect(r, c)) ok += n;
+      return "<td" + (isCorrect(r, c) ? ' class="diag"' : "") + ">" + n + "</td>";
+    }).join("");
+    okAll += ok; totalAll += total;
+    html += "<tr" + (r === confTrue ? ' class="current"' : "") + "><th>" + r + "</th>" + cells + "<td>" + pct(ok, total) + "</td></tr>";
+  });
+  table.innerHTML = html;
+  el("conf-overall").textContent = "Overall accuracy: " + pct(okAll, totalAll) + " (" + totalAll + " samples at 5 Hz)";
+}
+
+function setConfTrue(label) {
+  confTrue = label;
+  CONF_ROWS.forEach((r) => {
+    const b = el("btn-true-" + r);
+    if (b) b.className = r === label ? "on" : "";
+  });
+  renderConfusion();
+}
+
+function initConfusion() {
+  CONF_ROWS.forEach((r) => {
+    const b = el("btn-true-" + r);
+    if (b) b.addEventListener("click", () => setConfTrue(confTrue === r ? null : r));
+  });
+  const reset = el("btn-confusion-reset");
+  if (reset) reset.addEventListener("click", confReset);
+  document.addEventListener("keydown", (ev) => {
+    const tag = (ev.target && ev.target.tagName) || "";
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (CONF_KEYS[ev.key]) setConfTrue(CONF_KEYS[ev.key]);
+  });
+  confReset();
+}
+
 // ---------------------------------------------------------------- subcarrier heatmap (A5.3)
 const HM_COLS = 52, HM_ROWS = 100;    // 52 useful subcarriers x 10 s at 10 Hz
 let hmSocket = null, hmTimer = null, hmImage = null;
@@ -362,6 +456,7 @@ function loadConfig() {
 function init() {
   LINKS.forEach(buildChart);
   initWizard();
+  initConfusion();
   renderNodes({});
   renderStatus();
   loadConfig().then(() => {

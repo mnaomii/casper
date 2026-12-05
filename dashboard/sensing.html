@@ -44,6 +44,19 @@
   #wizard-msg.error { color: var(--bad); }
   #wizard-progress { font-size: 28px; font-weight: 700; }
   #empty-at { color: var(--muted); font-size: 14px; }
+  #conf-panel { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
+  #conf-panel h2 { font-size: 18px; margin: 0 0 8px; }
+  .conf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  #conf-panel button { font: inherit; padding: 6px 12px; border: 0; border-radius: 6px; background: #3a4252; color: #fff; cursor: pointer; }
+  #conf-panel button.on { background: #3b6fd6; outline: 2px solid #9ec1ff; }
+  #btn-confusion-reset { background: #6b2f33 !important; }
+  #conf-hint { color: var(--muted); font-size: 14px; }
+  #confusion { border-collapse: collapse; font-size: 16px; }
+  #confusion th, #confusion td { padding: 4px 10px; text-align: right; border: 1px solid #2a3240; min-width: 64px; }
+  #confusion th { color: var(--muted); font-weight: 600; }
+  #confusion td.diag { background: #1f3b2b; color: #b9f3cf; font-weight: 700; }
+  #confusion tr.current th { color: var(--text); }
+  #conf-overall { margin-top: 8px; font-size: 18px; }
   #heat { margin: 0 16px 16px; padding: 12px; background: var(--panel); border-radius: 6px; }
   #heat h2 { font-size: 18px; margin: 0 0 8px; display: flex; gap: 12px; align-items: center; }
   #heat select { font: inherit; padding: 4px 8px; }
@@ -86,6 +99,21 @@
   </div>
   <div id="wizard-msg"></div>
   <div id="wizard-progress"></div>
+</section>
+<section id="conf-panel">
+  <h2>Live confusion (evaluation)</h2>
+  <div class="conf-row">
+    <span>True zone:</span>
+    <button id="btn-true-door" type="button">1 Entrance</button>
+    <button id="btn-true-desk" type="button">2 Desk</button>
+    <button id="btn-true-workbench" type="button">3 Workbench</button>
+    <button id="btn-true-rack" type="button">4 Rack</button>
+    <button id="btn-true-empty" type="button">0 Empty</button>
+    <button id="btn-confusion-reset" type="button">Reset</button>
+    <span id="conf-hint">Pick where the person really is (keys 1-4, 0); counting runs only while a true zone is set.</span>
+  </div>
+  <table id="confusion"></table>
+  <div id="conf-overall">Overall accuracy: n/a</div>
 </section>
 <section id="heat">
   <h2>Subcarrier heatmap
