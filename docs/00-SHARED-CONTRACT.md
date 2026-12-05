@@ -785,7 +785,7 @@ Other risks: one ESP32 dies → buy/bring spares, keep a flashed spare with id s
 - [ ] Scenarios 1–5 run live end-to-end 3 times in a row without code changes.
 - [ ] A replay recording exists for each of scenarios 1–7.
 - [ ] Preflight script passes on the stage setup.
-- [ ] Dashboard readable from 4 m away (projector), "REPLAY"/"SIM" badge clearly visible when not live.
+- [ ] Dashboard readable on the demo laptop (2048×1280 at 125 %) and in the pitch screenshots, "REPLAY"/"SIM" badge clearly visible when not live.
 - [ ] Every alert shows an explanation sentence and what the system did.
 - [ ] Release/unlock path tested: no laptop is left isolated.
 

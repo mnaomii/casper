@@ -80,7 +80,44 @@ export const zoneFill = (z) => (z?.occupied ? "occupied" : z?.presumed ? "presum
 export const agentLook = (a) => ({locked: !!a?.locked, isolated: !!a?.isolated, status: a ? agentStatus(a) : "disconnected"});
 
 export const isFreshDoorEvent = (ev, nowSec) => ev.type === "door.cross" && nowSec - ev.ts <= 5;
-// --- B2.8 CSF strip ---
-export function functionsOf(csfIds) {
-  return [...new Set((csfIds || []).map((id) => String(id).split(".")[0]))].sort();
+
+// --- B2.16 Live tab ---
+// An ack is a response.ack event whose related ids are the alerts it acknowledges, so every dashboard agrees.
+export const ackedIds = (events) => new Set(events.filter((e) => e.type === "response.ack").flatMap((e) => e.related || []));
+const isAlert = (e) => String(e.type).startsWith("alert.");
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const people = (n) => (n === 1 ? "1 person is" : `${n} people are`);
+
+// Template from rule output only (never written by a model): open alert, room now, acknowledged count.
+export function liveSummary(events, state) {
+  const acked = ackedIds(events);
+  const alerts = events.filter(isAlert);
+  const open = alerts.filter((e) => !acked.has(e.id));
+  const parts = [];
+  if (!open.length) parts.push("No open alerts.");
+  else {
+    const a = open[open.length - 1];
+    parts.push(`${plural(open.length, "open alert")}. Latest: ${a.title} at ${hhmmss(a.ts).slice(0, 5)}.`);
+    if (a.data?.explanation) parts.push(a.data.explanation);
+  }
+  if (state?.occupancy != null) parts.push(`${people(state.occupancy)} in the room now.`);
+  if (alerts.length > open.length) parts.push(`${plural(alerts.length - open.length, "earlier alert")} acknowledged.`);
+  return parts.join(" ");
+}
+
+export function liveKpis(events, state, nowSec) {
+  const acked = ackedIds(events);
+  const alerts = events.filter(isAlert);
+  const open = alerts.filter((e) => !acked.has(e.id));
+  const worst = open.reduce((w, e) => (severityRank(e.severity) > severityRank(w) ? e.severity : w), "info");
+  const swipes = events.filter((e) => e.type === "badge.swipe" && nowSec - e.ts <= 600).length;
+  const verified = events.filter((e) => e.type === "auth.verified").length;
+  const denied = events.filter((e) => e.type === "alert.login_no_body").length;
+  const nodes = Object.values(state?.nodes || {});
+  return {
+    people: {value: state?.occupancy ?? "—", sub: `${plural(swipes, "badge swipe")} in the last 10 min`},
+    alerts: {value: open.length, sev: open.length ? worst : "", sub: `${alerts.length} total · ${alerts.length - open.length} acknowledged`},
+    logins: {value: verified + denied, sub: `${verified} verified · ${denied} denied`},
+    sensing: {value: nodes.length ? `${nodes.filter((n) => n.online).length}/${nodes.length}` : "—", sub: `nodes online · sensing ${state?.sensing ?? "—"}`},
+  };
 }

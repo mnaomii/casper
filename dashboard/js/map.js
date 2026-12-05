@@ -66,7 +66,6 @@ function draw(cfg) {
   $("#laptop-desk01").dataset.agent = look.status;
   $("#laptop-lock-overlay").setAttribute("display", look.locked ? "inline" : "none");
   $("#laptop-isolated-overlay").setAttribute("display", look.isolated ? "inline" : "none");
-  $("#occupancy").textContent = st.occupancy ?? "";
 }
 
 export async function initMap() {

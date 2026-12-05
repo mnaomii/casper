@@ -101,8 +101,29 @@ test("isFreshDoorEvent", () => {
   assert.equal(isFreshDoorEvent({type: "zone.enter", ts: 100}, 100), false);
 });
 
-import {functionsOf} from "../js/logic.js";
-test("functionsOf", () => {
-  assert.deepEqual(functionsOf(["DE.CM-02", "DE.AE-03", "PR.IR"]), ["DE", "PR"]);
-  assert.deepEqual(functionsOf(undefined), []);
+import {ackedIds, liveSummary, liveKpis} from "../js/logic.js";
+const tailgate = {id: "a1", type: "alert.tailgate", severity: "high", ts: 0, title: "Tailgating at the door",
+  data: {explanation: "One badge, two people."}};
+const exfil = {id: "a2", type: "alert.exfiltration", severity: "critical", ts: 0, title: "Exfiltration", data: {}};
+const ack = (id) => ({id: `k-${id}`, type: "response.ack", ts: 1, related: [id]});
+test("ackedIds collects the alerts every response.ack names", () => {
+  assert.deepEqual([...ackedIds([tailgate, ack("a1"), {type: "response.ack"}])], ["a1"]);
+});
+test("liveSummary", () => {
+  assert.equal(liveSummary([], {occupancy: 0}), "No open alerts. 0 people are in the room now.");
+  const s = liveSummary([exfil, ack("a2"), tailgate], {occupancy: 1});
+  assert.match(s, /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\. One badge, two people\. /);
+  assert.match(s, /1 person is in the room now\. 1 earlier alert acknowledged\.$/);
+  assert.match(liveSummary([tailgate], null), /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\. One badge, two people\.$/);
+});
+test("liveKpis", () => {
+  const evs = [exfil, tailgate, ack("a1"), {type: "badge.swipe", ts: 900}, {type: "badge.swipe", ts: 100},
+    {type: "auth.verified", ts: 0}, {type: "alert.login_no_body", id: "a3", severity: "high", ts: 0}];
+  const k = liveKpis(evs, {occupancy: 2, sensing: "ok", nodes: {0: {online: true}, 1: {online: false}}}, 1000);
+  assert.deepEqual(k.people, {value: 2, sub: "1 badge swipe in the last 10 min"});
+  assert.deepEqual(k.alerts, {value: 2, sev: "critical", sub: "3 total · 1 acknowledged"});
+  assert.deepEqual(k.logins, {value: 2, sub: "1 verified · 1 denied"});
+  assert.deepEqual(k.sensing, {value: "1/2", sub: "nodes online · sensing ok"});
+  assert.deepEqual(liveKpis([], null, 0).sensing, {value: "—", sub: "nodes online · sensing —"});
+  assert.equal(liveKpis([], null, 0).alerts.sev, "");
 });

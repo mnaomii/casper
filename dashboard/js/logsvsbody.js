@@ -21,6 +21,7 @@ export function initLogsVsBody() {
   bAll.id = "lvb-filter-all";
   bSus.id = "lvb-filter-suspicious";
   sel.id = "lvb-filter-host";
+  sel.setAttribute("aria-label", "Host");
   sel.append(new Option("All hosts", ""));
   filters.replaceChildren(bAll, bSus, sel);
   const hosts = new Set();
@@ -28,6 +29,8 @@ export function initLogsVsBody() {
   let picked = null;
 
   const render = () => {
+    bAll.setAttribute("aria-pressed", String(!onlySus));
+    bSus.setAttribute("aria-pressed", String(onlySus));
     const evs = store.events;
     const rows = [];
     const evidence = buildEvidenceMap(evs);
@@ -95,16 +98,15 @@ export function initLogsVsBody() {
     });
   };
 
+  const TABS = ["live", "timeline", "coverage", "setup"];
   const show = (which) => {
     if (which === "coverage") loadCoverage();
-    for (const n of ["timeline", "logsvsbody", "coverage"]) {
+    for (const n of TABS) {
       $(`#panel-${n}`).hidden = n !== which;
       $(`#tab-${n}`).setAttribute("aria-selected", String(n === which));
     }
   };
-  $("#tab-timeline").onclick = () => show("timeline");
-  $("#tab-logsvsbody").onclick = () => show("logsvsbody");
-  $("#tab-coverage").onclick = () => show("coverage");
-  show("timeline");
+  for (const n of TABS) $(`#tab-${n}`).onclick = () => show(n);
+  show("live");
   render();
 }

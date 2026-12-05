@@ -6,7 +6,8 @@ import {initLogsVsBody} from "./js/logsvsbody.js";
 import {initAlertCard} from "./js/alertcard.js";
 import {initMap} from "./js/map.js";
 import {initDoor} from "./js/door.js";
-import {initCsfStrip} from "./js/csf.js";
+import {initCsfChips} from "./js/csf.js";
+import {initLive} from "./js/live.js";
 import {initControls} from "./js/controls.js";
 import {initSound} from "./js/sound.js";
 
@@ -30,7 +31,8 @@ initLogsVsBody();
 initAlertCard(say);
 initMap();
 initDoor();
-initCsfStrip();
+initCsfChips();
+initLive();
 connectWs();
 
 initControls(say);

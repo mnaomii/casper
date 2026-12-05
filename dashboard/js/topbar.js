@@ -1,4 +1,4 @@
-import {store, onEvent} from "./store.js";
+import {store} from "./store.js";
 import {modeClass, sensingClass, agentStatus} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
@@ -41,13 +41,6 @@ export function initTopbar() {
     ag.append(c);
   }
 
-  const armed = $("#armed-toggle");
-  const cb = el("input");
-  cb.type = "checkbox";
-  cb.disabled = true;
-  cb.checked = !!st.armed;
-  armed.replaceChildren(cb, el("span", "", st.armed ? " ARMED" : " DISARMED"));
-
   const sn = $("#sensing-status");
   sn.textContent = `Sensing: ${st.sensing ?? "—"}`;
   sn.className = st.sensing ? sensingClass(st.sensing) : "";
@@ -55,25 +48,15 @@ export function initTopbar() {
   const cs = $("#conn-status");
   cs.textContent = store.connected ? "online" : "offline";
   cs.className = store.connected ? "conn-ok" : "conn-bad";
-  updateReportLink();
 }
-
-// Report link follows the latest alert.* event; hidden until one exists.
-function updateReportLink() {
-  const a = store.events.findLast((e) => String(e.type).startsWith("alert."));
-  const l = $("#link-report");
-  l.hidden = !a;
-  if (a) l.setAttribute("href", `/api/report/${encodeURIComponent(a.id)}`);
-}
-onEvent(updateReportLink);
 
 // Audit-log integrity (B1.8b): polled every 30 s.
 async function pollAudit() {
   const a = $("#audit-status");
   let ok = false;
   try { ok = (await (await fetch("/api/audit/verify")).json()).ok === true; } catch { /* shown as tampered/unknown */ }
-  a.textContent = ok ? "Audit log integrity ✓" : "Audit log TAMPERED ✗";
-  a.style.color = ok ? "#81c784" : "#e57373";
+  a.textContent = ok ? "Audit log ✓" : "Audit log TAMPERED ✗";
+  a.style.color = ok ? "var(--ok)" : "var(--crit)";
 }
 pollAudit();
 setInterval(pollAudit, 30000);
