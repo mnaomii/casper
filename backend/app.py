@@ -11,6 +11,7 @@ from bvl.core.agents import AgentHub
 from bvl.core.api import build_router
 from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
+from bvl.core.engine import RuleEngine
 from bvl.core.ingest_glue import IngestGlue
 from bvl.core.recorder import Recorder
 from bvl.core.runtime import Runtime
@@ -72,11 +73,19 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     except ImportError:
         log.warning("bvl.sensing.engine missing: running without sensing")
     rt.ingest = IngestGlue(rt)  # after sensing: A's pipeline routes records to it
+    try:
+        from bvl.rules import RULES
+    except ImportError:
+        log.warning("bvl.rules missing: running without rules")
+        RULES = []
+    rt.engine = RuleEngine(rt, RULES)
+    bus.attach_engine_queue(rt.engine.queue)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         rt.loop = bus.loop = asyncio.get_running_loop()
-        tasks = [asyncio.create_task(_every(p, f)) for p, f in _tasks(rt)] if start_background else []
+        tasks = ([asyncio.create_task(_every(p, f)) for p, f in _tasks(rt)] + [asyncio.create_task(rt.engine.run())]
+                 if start_background else [])
         yield
         for t in tasks:
             t.cancel()
