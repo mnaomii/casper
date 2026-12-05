@@ -28,6 +28,7 @@ if str(_HERE) not in sys.path:  # agent modules are flat top-level modules (`imp
 
 import actions  # noqa: E402
 import module_loader  # noqa: E402
+import procctl  # noqa: E402
 import session_monitor  # noqa: E402
 import websockets  # noqa: E402
 import yaml  # noqa: E402
@@ -319,6 +320,19 @@ class DeskAgent:
                 log.exception("ticker %s failed", name)
 
 
+def _pid(args) -> int | None:
+    pid = args.get("pid") if isinstance(args, dict) else None
+    return pid if isinstance(pid, int) and not isinstance(pid, bool) else None
+
+
+def _pid_cmd(fn):
+    """Wrap a pid action as a command handler taking {"pid": <int>}."""
+    def handler(args: dict) -> tuple[bool, str]:
+        pid = _pid(args)
+        return (False, "missing or invalid pid") if pid is None else fn(pid)
+    return handler
+
+
 def build_agent(cfg: dict, token: str) -> DeskAgent:
     """Create the agent and register built-in commands/tickers (later cards add one line each)."""
     agent = DeskAgent(cfg, token)
@@ -330,6 +344,8 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
         return ok, detail
 
     agent.register_command("lock", cmd_lock)
+    agent.register_command("suspend", _pid_cmd(lambda pid: procctl.suspend_pid(pid, os.getpid())))
+    agent.register_command("resume", _pid_cmd(procctl.resume_pid))
     sm = session_monitor.SessionMonitor(cfg["host"], cfg["user"], agent.emit, lambda: agent.last_lock_cmd_ts)
     agent.add_ticker("session", sm.tick, 0.5)
     module_loader.register_modules(
