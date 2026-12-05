@@ -287,3 +287,25 @@ export function roomAtAlert(alert, events, byId) {
   }
   return null;
 }
+
+// --- A1.16b room scan (proof of concept) ---
+// Heat cells -> px rects. values is row-major, row 0 = top (door side), so cell (col, row) sits at x = col*pixel_m, y = row*pixel_m.
+export function heatRects(image, sideM, minV = 0.15) {
+  if (!image?.values) return [];
+  const pm = image.pixel_m, w = pm * (300 / sideM), out = [];
+  image.values.forEach((v, i) => {
+    if (!(v >= minV)) return;
+    const [x, y] = toPx([(i % image.nx) * pm, Math.floor(i / image.nx) * pm], sideM);
+    out.push({x, y, w, opacity: Math.min(v, 1) * 0.7});
+  });
+  return out;
+}
+export const spotClass = (ok) => (ok === true ? "ok" : ok === false ? "missed" : "pending");
+export function scanBanner(sc) {
+  if (!sc?.active || !sc.spot) return null;
+  const t = Math.ceil(sc.remaining_s ?? 0), l = sc.spot.label;
+  return {text: sc.phase === "capture" ? `Measuring ${l} · ${t} s` : `Place phone at ${l} · ${t} s`, count: `${sc.done}/${sc.total}`};
+}
+export const scanProgress = (sc) => (sc?.active && sc.spot ? `Scanning ${sc.spot.label} · ${sc.done}/${sc.total}` : "");
+export const scanCaption = (img) => !img ? "" :
+  `Wi-Fi obstacle estimate · proof of concept · ${img.mode === "model" ? "one scan, noisier" : "two scans"}${img.lines != null ? ` · ${img.lines} lines` : ""}`;

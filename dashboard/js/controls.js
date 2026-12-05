@@ -1,5 +1,6 @@
 import {store, onEvent, onState, onHello} from "./store.js";
 import {api} from "./api.js";
+import {scanProgress} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 export const confirmAction = (message) => window.confirm(message);
@@ -27,6 +28,21 @@ export function initControls(say) {
     await post("calibrate_empty", {seconds: 30});
     return "Calibrating for 30 s: keep the room empty";
   });
+
+  // A1.16b room scan: the controls only show when the backend reports st.scan.
+  const showScan = () => {
+    const sc = store.state?.scan, on = !!sc?.active;
+    $("#scan-row").hidden = !sc;
+    $("#btn-scan-ref").disabled = $("#btn-scan-cur").disabled = on;
+    $("#btn-scan-stop").disabled = !on;
+    $("#scan-progress").textContent = scanProgress(sc);
+  };
+  onState(showScan);
+  showScan();
+  for (const [id, label] of [["#btn-scan-ref", "reference"], ["#btn-scan-cur", "current"]]) {
+    wire(id, async () => { await post("scan_start", {label}); return `Scan started (${label})`; });
+  }
+  wire("#btn-scan-stop", async () => { await post("scan_stop"); return "Scan stopped"; });
 
   // Top-bar pill: shows the state, a click flips it. Armed = any movement in the room raises an alert.
   const arm = $("#btn-arm");

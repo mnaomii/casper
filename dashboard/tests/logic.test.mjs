@@ -266,3 +266,27 @@ test("doorMarker top for the diamond layout", () => {
   assert.deepEqual([d.arrow.x, d.arrow.y], [230, 80]);
 });
 test("doorMarker unknown side falls back to left", () => assert.equal(doorMarker(undefined, 3).side, "left"));
+
+// A1.16b room scan
+import {heatRects, spotClass, scanBanner, scanProgress, scanCaption} from "../js/logic.js";
+test("heatRects: row 0 is the top, small values skipped", () => {
+  const r = heatRects({nx: 2, ny: 2, pixel_m: 1.5, values: [0.1, 1, 0.5, 0]}, 3);
+  assert.deepEqual(r, [{x: 230, y: 80, w: 150, opacity: 0.7}, {x: 80, y: 230, w: 150, opacity: 0.35}]);
+  assert.deepEqual(heatRects(null, 3), []);
+});
+test("spotClass", () => assert.deepEqual([true, false, null].map(spotClass), ["ok", "missed", "pending"]));
+test("scan banner and progress", () => {
+  const sc = {active: true, phase: "settle", remaining_s: 3.2, done: 5, total: 16, spot: {label: "B2"}};
+  assert.deepEqual(scanBanner(sc), {text: "Place phone at B2 · 4 s", count: "5/16"});
+  assert.equal(scanBanner({...sc, phase: "capture", remaining_s: 4}).text, "Measuring B2 · 4 s");
+  assert.equal(scanProgress(sc), "Scanning B2 · 5/16");
+});
+test("st.scan missing renders nothing", () => {
+  assert.equal(scanBanner(undefined), null);
+  assert.equal(scanProgress(undefined), "");
+  assert.equal(scanCaption(null), "");
+});
+test("scanCaption", () => {
+  assert.equal(scanCaption({mode: "diff", lines: 32}), "Wi-Fi obstacle estimate · proof of concept · two scans · 32 lines");
+  assert.match(scanCaption({mode: "model", lines: 8}), /one scan, noisier · 8 lines/);
+});
