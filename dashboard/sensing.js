@@ -115,6 +115,7 @@ function onState(state) {
   renderStatus();
   renderWizard(lastState);
   countConfusion(lastState);
+  renderMl(lastState);
   if (typeof window.onSensingState === "function") window.onSensingState(lastState);
 }
 
@@ -158,7 +159,17 @@ function mockState() {
   ["door", "desk", "workbench", "rack"].forEach((z) => {
     zones[z] = { occupied: z === predicted, presumed: false, last_motion: z === predicted ? Date.now() / 1000 : null, score: z === predicted ? 0.8 : 0.05 };
   });
-  return { ts: Date.now() / 1000, mode: "sim", sensing: mock.sensing, occupancy: predicted ? 1 : 0, zones, links, nodes, calibration: mock.calibration };
+  // ML6 mock: zone and presence driven by the model, the people count only advisory.
+  const wobble = 0.08 * Math.sin(t * 1.3);
+  const ml = {
+    mode: "auto",
+    presence: { label: truth ? "occupied" : "empty", p: Math.min(1, 0.88 + wobble), used: true, adopted: true },
+    zone: { label: predicted || null, p: predicted ? 0.72 + wobble : 0.55, used: true, adopted: true },
+    count: { label: truth ? "1" : "0", p: 0.64 + wobble, used: false, adopted: false },
+    model_date: "2026-12-05",
+    count_mismatch: false,
+  };
+  return { ts: Date.now() / 1000, mode: "sim", sensing: mock.sensing, occupancy: predicted ? 1 : 0, zones, links, nodes, calibration: mock.calibration, ml };
 }
 
 function startMock() {
@@ -443,6 +454,95 @@ function initHeatmap() {
   if (!sel) return;
   sel.addEventListener("change", () => hmConnect(sel.value));
   hmConnect(sel.value);
+}
+
+// ---------------------------------------------------------------- ML decisions (ML6)
+// state.ml from the sensing engine (#371): per decision the model's label, its probability and whether it drives
+// the decision ("ML") or only advises while the rule decides. No state.ml or mode "off": the section stays hidden.
+const ML_DECISIONS = [["presence", "Presence"], ["zone", "Zone"], ["count", "People"]];
+const ML_WINDOW_S = 60;                 // sparkline span
+const ML_MISMATCH = "Sensing sees someone, door count is 0";
+const SPARK_W = 120, SPARK_H = 24;
+const mlHistory = { presence: [], zone: [], count: [] };
+
+function mlEsc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+}
+
+function mlOn(ml) { return !!ml && typeof ml === "object" && ml.mode !== "off"; }
+
+function mlProb(d) { return d && typeof d.p === "number" && isFinite(d.p) ? d.p : null; }
+
+// Ring buffer per decision of {t, p} over the last ML_WINDOW_S seconds; p null = no output (gap in the line).
+function mlPush(hist, state, nowS) {
+  const ml = state && state.ml;
+  if (!mlOn(ml)) return;
+  ML_DECISIONS.forEach(([key]) => {
+    const ring = hist[key];
+    if (ring.length && nowS < ring[ring.length - 1].t) ring.length = 0;   // clock went back: replay restarted
+    ring.push({ t: nowS, p: mlProb(ml[key]) });
+    while (ring.length && ring[0].t < nowS - ML_WINDOW_S) ring.shift();
+  });
+}
+
+// SVG path of the probability (0 at the bottom, 1 at the top), newest sample at the right edge.
+function mlSparkPath(ring, nowS) {
+  let d = "", pen = false;
+  (ring || []).forEach((s) => {
+    if (s.p === null) { pen = false; return; }
+    const x = SPARK_W - ((nowS - s.t) / ML_WINDOW_S) * SPARK_W;
+    const y = 1 + (1 - Math.max(0, Math.min(1, s.p))) * (SPARK_H - 2);
+    d += (pen ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+    pen = true;
+  });
+  return d;
+}
+
+// Everything the section shows, as plain data: null when it is hidden.
+function mlView(state, labels) {
+  const ml = state && state.ml;
+  if (!mlOn(ml)) return null;
+  const rows = ML_DECISIONS.map(([key, name]) => {
+    const d = ml[key] && typeof ml[key] === "object" ? ml[key] : null;
+    const p = mlProb(d);
+    let label = "-";
+    if (d) label = key === "zone" && d.label != null ? ((labels || {})[d.label] || d.label) : (d.label == null ? "none" : d.label);
+    // adopted: the model beat the rules offline; false means the rules decide whatever the mode
+    const adopted = !d || typeof d.adopted !== "boolean" ? "-" : d.adopted ? "yes" : "no, rules decide";
+    return { key, name, label: String(label), p: p === null ? "-" : p.toFixed(2), adopted,
+      by: d ? (ml.mode === "auto" && d.used === true ? "ML" : "advisory") : "-" };
+  });
+  return {
+    mode: ml.mode === "auto" ? "auto: ML drives the decisions it won, rules the rest" : "shadow: advisory only, the rules decide",
+    rows,
+    model: "Model date: " + (ml.model_date || "unknown"),
+    note: ml.count_mismatch === true ? ML_MISMATCH : "",
+  };
+}
+
+function mlTableHtml(view, hist, nowS) {
+  const head = '<tr><th scope="col">Decision</th><th scope="col">Now</th><th scope="col">p</th>' +
+    '<th scope="col">Decided by</th><th scope="col">Adopted</th><th scope="col">Last ' + ML_WINDOW_S + " s</th></tr>";
+  return head + view.rows.map((r) => '<tr data-by="' + r.by + '"><th scope="row">' + r.name + "</th><td>" + mlEsc(r.label) +
+    '</td><td class="num">' + r.p + "</td><td>" + r.by + "</td><td>" + r.adopted +
+    '</td><td><svg class="spark" viewBox="0 0 ' + SPARK_W + " " + SPARK_H +
+    '" role="img" aria-label="' + r.name + ' probability, last ' + ML_WINDOW_S + ' s"><line class="spark-mid" x1="0" x2="' + SPARK_W +
+    '" y1="' + SPARK_H / 2 + '" y2="' + SPARK_H / 2 + '"/><path class="spark-line" d="' + mlSparkPath((hist || {})[r.key], nowS) +
+    '"/></svg></td></tr>').join("");
+}
+
+function renderMl(state) {
+  const sec = el("ml-panel");
+  if (!sec) return;
+  const nowS = state && typeof state.ts === "number" ? state.ts : Date.now() / 1000;
+  mlPush(mlHistory, state, nowS);
+  const view = mlView(state, zoneLabels);
+  sec.hidden = !view;
+  if (!view) return;
+  el("ml-mode").textContent = view.mode;
+  el("ml-table").innerHTML = mlTableHtml(view, mlHistory, nowS);
+  el("ml-model").textContent = view.model;
+  el("ml-note").textContent = view.note;
 }
 
 // ---------------------------------------------------------------- config
