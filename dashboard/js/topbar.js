@@ -1,4 +1,4 @@
-import {store} from "./store.js";
+import {store, onEvent} from "./store.js";
 import {modeClass, sensingClass, agentStatus} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
@@ -55,4 +55,14 @@ export function initTopbar() {
   const cs = $("#conn-status");
   cs.textContent = store.connected ? "online" : "offline";
   cs.className = store.connected ? "conn-ok" : "conn-bad";
+  updateReportLink();
 }
+
+// Report link follows the latest alert.* event; hidden until one exists.
+function updateReportLink() {
+  const a = store.events.findLast((e) => String(e.type).startsWith("alert."));
+  const l = $("#link-report");
+  l.hidden = !a;
+  if (a) l.setAttribute("href", `/api/report/${encodeURIComponent(a.id)}`);
+}
+onEvent(updateReportLink);
