@@ -92,8 +92,12 @@ class ZoneClassifier:
         label = best if sim >= self.min_similarity else "uncertain"
         return ZoneResult(label, sim, scores, None)
 
-    def update(self, z: dict[str, float | None], now: float) -> ZoneResult:
+    def update(self, z: dict[str, float | None], now: float, *, ml_zone: str | None = None) -> ZoneResult:
+        """``ml_zone`` (ML5, an adopted zone model): a zone or "uncertain" that replaces the template match
+        while the activity gate is open; the gate and the ``hold_s`` confirmation stay as they are."""
         res = self.classify(features(z, self.links))
+        if ml_zone is not None and res.label is not None:
+            res.label = ml_zone
         candidate = res.label if res.label in ZONES else None
         if candidate == self.confirmed:
             self._cand = None

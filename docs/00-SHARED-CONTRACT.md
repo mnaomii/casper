@@ -426,9 +426,9 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 **Physical (sensing, producer A unless noted)**
 | type | data | notes |
 |---|---|---|
-| `zone.enter` | `{confidence}` | Motion appears in a zone |
+| `zone.enter` | `{confidence, ml_count?}` | Motion appears in a zone. `ml_count` (`"0"`/`"1"`/`"2+"`): ML5 head count, only with `sensing.ml` shadow / auto |
 | `zone.exit` | `{duration_s}` | Zone no longer occupied or presumed |
-| `door.cross` | `{direction: "in"\|"out", confidence, occupancy_after, long_crossing?}` | Door tripwire. **No ordering guarantee:** the `zone.enter` of a person walking in can arrive **before** their `door.cross in`. Rules must not depend on the order of these two |
+| `door.cross` | `{direction: "in"\|"out", confidence, occupancy_after, long_crossing?, ml_count?}` | Door tripwire. `ml_count` as in `zone.enter`. **No ordering guarantee:** the `zone.enter` of a person walking in can arrive **before** their `door.cross in`. Rules must not depend on the order of these two |
 | `sensing.calibrated` | `{kind: "empty"\|"zone", zone?, seconds, inactive_links?}` | severity `info`, or `low` when `inactive_links` (ext links with too few scores, no baseline) is set |
 | `sensing.link_stats` | **not an event**, sent on the state channel (§14) | |
 | `badge.swipe` | `{uid_hash, holder, authorized, known}` | Producer D (from `BADGE` line). `holder` is the name from `badges.yaml` or `"unknown"` |
@@ -674,6 +674,8 @@ sensing:
   z_on: 5.0
   z_off: 3.0
   presume_hold_s: 120
+  ml: {mode: "auto", model: data/ml/sensing_model.joblib, baseline: data/ml/empty_baseline.json,
+       presence_clear_p: 0.8, presence_clear_s: 3.0, zone_min_p: 0.5}   # ML5 (owner C), see below
 ml_intruder:                   # ML9 (#383, owner D): advisory intruder score, never raises alert.*
   mode: "off"                  # "off" (default) | "shadow": state["ml_intruder"] + ml.intruder on level changes
   badge_window_s: 10.0
@@ -688,6 +690,8 @@ ml_intruder:                   # ML9 (#383, owner D): advisory intruder score, n
   levels: {elevated: 0.4, high: 0.7}
   weights: {ghost: 0.9, excess: 0.8, desk: 0.95, anomaly: 0.75}   # score = 1 - prod(1 - w_i * e_i)
 ```
+`sensing.ml` (ML5, owner C, in A's file): `off` (also when missing) | `shadow` | `auto`. With `shadow` / `auto` the state (§14) has `ml: {mode, presence, zone, count, count_mismatch, model_date, baseline, infer_ms, error}`; each of `presence` / `zone` / `count` is `{label, p, used, adopted}` (`label` null when there is no prediction; `presence` `empty`/`occupied`, `zone` a zone id or `uncertain`, `count` `0`/`1`/`2+`). `adopted`: the model beat the rule baseline on held-out sessions; `used`: it changes what the engine does (`auto` + adopted; zone and presence only, never the count). Without a model file the models stay idle and the rules decide.
+
 `ml_intruder` (owner D, in A's file): quote `"off"` (bare `off` is a YAML boolean, also read as off). Every key has the same default in `bvl/sensing/ml/intruder.py`. The anomaly term is the ML8 model's own `k` of `n` alarm (the rule its false-alarm rate was tuned with), scored every 0.1 s of record time. ML5 presence / count count only for a decision whose model was adopted (`state.ml.<decision>.adopted`).
 
 `nodes.<id>.kind` is `esp32` (default) or `ext`. An `ext` node is a phone or laptop that only appears as a CSI source (an ext slot, card A1.13): it has no port, no `HB`, and it counts as online while its CSI arrives. In the §14 state its `chip`, `fw`, `channel` and `last_seen` are `null`, so the tamper silent check covers ESP32s only. The 4-ESP32 square (all six links, no `kind`) is still valid.

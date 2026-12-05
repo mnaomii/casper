@@ -61,26 +61,37 @@ class _Stream:
         self.rssi: collections.deque = collections.deque()
 
 
-def _band_energy(t: np.ndarray, amps: np.ndarray, band: tuple[float, float], fs: float) -> float:
-    """Mean over subcarriers of the spectral energy in ``band``, after resampling to ``fs`` Hz."""
+def _band_energies(t: np.ndarray, rows, bands: list[tuple[float, float]], fs: float) -> list[float]:
+    """Per band: mean over subcarriers of the spectral energy in it, after resampling to ``fs`` Hz.
+
+    ``rows(idx)`` returns the amplitude rows ``idx`` (stacked): only the rows the resampling grid touches are
+    built, and one FFT serves every band."""
     span = float(t[-1] - t[0])
     n = int(span * fs)
     if n < 8:
-        return 0.0
+        return [0.0] * len(bands)
     grid = t[0] + np.arange(n) / fs
     # linear interpolation of every subcarrier at once (same grid for all)
     hi = np.clip(np.searchsorted(t, grid, side="right"), 1, len(t) - 1)
     lo = hi - 1
     dt = t[hi] - t[lo]
     w = np.where(dt > 0, (grid - t[lo]) / np.where(dt > 0, dt, 1.0), 0.0)[:, None]
-    series = amps[lo] * (1.0 - w) + amps[hi] * w
+    need, inv = np.unique(np.concatenate([lo, hi]), return_inverse=True)
+    sub = rows(need)
+    series = sub[inv[:n]] * (1.0 - w) + sub[inv[n:]] * w
     series -= series.mean(axis=0)
     spec = np.abs(np.fft.rfft(series, axis=0)) ** 2 / n
     freqs = np.fft.rfftfreq(n, d=1.0 / fs)
-    sel = (freqs >= band[0]) & (freqs < band[1])
-    if not sel.any():
-        return 0.0
-    return float(spec[sel].sum(axis=0).mean())
+    out = []
+    for band in bands:
+        sel = (freqs >= band[0]) & (freqs < band[1])
+        out.append(float(spec[sel].sum(axis=0).mean()) if sel.any() else 0.0)
+    return out
+
+
+def _band_energy(t: np.ndarray, amps: np.ndarray, band: tuple[float, float], fs: float) -> float:
+    """Mean over subcarriers of the spectral energy in ``band``, after resampling to ``fs`` Hz."""
+    return _band_energies(t, lambda idx: amps[idx], [band], fs)[0]
 
 
 def _neighbour_corr(arr: np.ndarray) -> float:
@@ -143,23 +154,27 @@ class CsiWindowFeatures:
     def _stream_features(self, st: _Stream, now: float) -> list[float] | None:
         self._trim(st, now)
         t = np.fromiter(st.t, dtype=np.float64, count=len(st.t))
-        keep = t <= now
-        if not keep.any():
+        keep = np.nonzero(t <= now)[0]
+        if not len(keep):
             return None
         t = t[keep]
-        amps = np.vstack([a for a, k in zip(st.amps, keep) if k])
-        rssi = np.fromiter((r for r, k in zip(st.rssi, keep) if k), dtype=np.float64)
+        all_amps = list(st.amps)
+        all_rssi = np.fromiter(st.rssi, dtype=np.float64, count=len(st.rssi))
+        rssi = all_rssi[keep]
+
+        def rows(idx) -> np.ndarray:            # amplitude rows of ``t`` positions ``idx`` (built on demand)
+            return np.vstack([all_amps[keep[i]] for i in idx])
 
         in_win = t >= now - self.window_s
         if in_win.sum() >= self.min_packets:
-            win = amps[in_win]
+            win = rows(np.nonzero(in_win)[0])
         else:
-            in_max = t >= now - self.max_window_s
-            win = amps[in_max]
-            if len(win) < self.min_floor:
+            in_max = np.nonzero(t >= now - self.max_window_s)[0]
+            if len(in_max) < self.min_floor:
                 return None
-            if len(win) >= self.min_packets:
-                win = win[-self.min_packets:]
+            if len(in_max) >= self.min_packets:
+                in_max = in_max[-self.min_packets:]
+            win = rows(in_max)
 
         score = float(win.std(axis=0).mean())
         med = np.median(win, axis=0)
@@ -168,13 +183,15 @@ class CsiWindowFeatures:
         iqr = float((q75 - q25).mean())
         corr = _neighbour_corr(win)
 
-        spec = t >= now - self.spec_window_s
-        ts, amps_s = t[spec], amps[spec]
+        spec = np.nonzero(t >= now - self.spec_window_s)[0]
+        ts = t[spec]
         rate_spec = (len(ts) - 1) / max(float(ts[-1] - ts[0]), _EPS) if len(ts) > 1 else 0.0
         fs = min(rate_spec, _SPEC_MAX_HZ)
-        e_slow = _band_energy(ts, amps_s, SLOW_BAND, fs) if fs >= 2 * SLOW_BAND[1] else 0.0
         low_rate = fs < 2 * FAST_BAND[1]
-        e_fast = 0.0 if low_rate else _band_energy(ts, amps_s, FAST_BAND, fs)
+        bands = ([SLOW_BAND] if fs >= 2 * SLOW_BAND[1] else []) + ([] if low_rate else [FAST_BAND])
+        energies = dict(zip(bands, _band_energies(ts, lambda idx: rows(spec[idx]), bands, fs))) if bands else {}
+        e_slow = energies.get(SLOW_BAND, 0.0)
+        e_fast = energies.get(FAST_BAND, 0.0)
 
         in_rate = t >= now - self.rate_window_s
         rate_hz = float(in_rate.sum()) / self.rate_window_s
