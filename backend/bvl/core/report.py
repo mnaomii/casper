@@ -3,6 +3,7 @@ import re
 import time
 from html import escape
 
+from bvl.core import track_report as tr
 from bvl.core.config import load_yaml
 
 try:
@@ -51,7 +52,9 @@ def build_report(rt, alert_id: str) -> dict | None:
                 csf_ids.append(i)
     subs = getattr(_csf, "SUBCATEGORIES", {})
     room = (load_yaml("room", rt.root).get("room") or {}).get("name", "Demo Lab")
+    track = tr.build_track(rt, *tr.episode_window(alert, detect, everything, rt.clock()))   # A1.16
     return {
+        "track": track,
         "alert": alert,
         "summary": f'{alert["type"]} ({alert["severity"]}) at {_hms(alert["ts"])} in room "{room}"',
         "detect": detect, "respond": respond, "recover": recover,
@@ -71,7 +74,15 @@ def render_md(r: dict) -> str:
     out = [f'# Incident report: {r["alert"]["title"]}', ""]
     for name, lines in _sections(r):
         out += [f"## {name}", "", *[f"- {s}" if name != "Summary" else s for s in lines if s], ""]
+    if r.get("track"):   # A1.16
+        t = r["track"]
+        out += ["## Where they went", "", f"- {tr.summary_line(t)}", *[f"- {s}" for s in tr.visit_lines(t)],
+                f'- Path as CSV: /api/report/{r["alert"]["id"]}?format=csv', ""]
     return "\n".join([*out, FOOTER, ""])
+
+
+def render_csv(r: dict) -> str | None:
+    return tr.render_csv(r["track"]) if r.get("track") else None
 
 
 # Ink palette (dashboard/style.css) on screen; plain black on white when printed.
@@ -83,9 +94,12 @@ _CSS = (
     "ul{margin:0;padding:0;list-style:none;background:#121417;border:1px solid #262a30;border-radius:12px}"
     "li{white-space:pre-wrap;padding:8px 14px;border-top:1px solid #262a30}li:first-child{border-top:0}"
     "hr{border:0;border-top:1px solid #262a30;margin:2rem 0 1rem}p{color:#8b919a;font-size:13px}"
+    "a{color:#58a6ff}.map svg{display:block;max-width:100%;height:auto;margin:.4rem 0;background:#121417;"
+    "border:1px solid #262a30;border-radius:12px}"
     "@media print{body{margin:0;max-width:none;background:#fff;color:#000}"
-    "ul{background:none;border-color:#ccc}li{border-color:#ccc}h2,p{color:#444}}"
+    "ul{background:none;border-color:#ccc}li{border-color:#ccc}h2,p{color:#444}.map svg{background:#fff}}"
 )
+CSS = _CSS      # A1.16: the path export page uses the same look
 
 
 def render_html(r: dict) -> str:
@@ -93,6 +107,8 @@ def render_html(r: dict) -> str:
     for name, lines in _sections(r):
         items = "".join(f"<li>{escape(s)}</li>" for s in lines if s)
         body.append(f"<h2>{name}</h2><ul>{items}</ul>")
+    if r.get("track"):   # A1.16
+        body.append(tr.render_html_section(r["track"], f'/api/report/{r["alert"]["id"]}?format=csv'))
     return ("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Incident report</title><style>"
             + _CSS + "</style></head><body>"
             + "".join(body) + f"<hr><p>{escape(FOOTER)}</p></body></html>")

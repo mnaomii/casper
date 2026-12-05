@@ -65,6 +65,7 @@ sensing:
   zone_gate_sum: 8.0           # sum of clipped positive z below this = no motion
   zone_min_similarity: 0.7     # cosine similarity needed to name a zone
   zone_hold_s: 0.5             # a zone must win this long before zone.enter
+  track_smooth_s: 1.0          # A1.16: the map dot / recorded path is the weighted mean of the last 1 s of positions
   node_online_s: 2.0           # node counts as online if a line arrived this recently
 # ML9 intruder score (#383, owner D): advisory only, never raises alert.*. Contract §15.
 # mode: "off" (default) | "shadow" (publish state["ml_intruder"] + ml.intruder events on level changes).
