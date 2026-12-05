@@ -1,0 +1,79 @@
+import {store, onState} from "./store.js";
+import {api} from "./api.js";
+import {DEFAULT_ROOM, toPx, polygonPoints, linkState, zoneFill, agentLook} from "./logic.js";
+
+const NS = "http://www.w3.org/2000/svg";
+const $ = (s) => document.querySelector(s);
+function s(tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function build(svg, cfg) {
+  const side = cfg.room?.side_m || 3;
+  svg.setAttribute("viewBox", "0 0 460 460");
+  svg.replaceChildren();
+  const hatch = s("pattern", {id: "hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"});
+  hatch.append(s("rect", {width: 8, height: 8, fill: "rgba(255,82,82,.12)"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#ff5252", "stroke-width": 3}));
+  svg.append(s("defs", {}), s("rect", {x: 80, y: 80, width: 300, height: 300, fill: "none", stroke: "#3a4a5a"}));
+  svg.firstChild.append(hatch);
+  const labels = [];
+  for (const [id, z] of Object.entries(cfg.zones)) {
+    const pts = z.polygon.map((p) => toPx(p, side));
+    svg.append(s("polygon", {id: `zone-${id}`, points: polygonPoints(z.polygon, side), "data-fill": "empty"}));
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    labels.push(s("text", {id: `zone-label-${id}`, class: "zone-label", x: cx, y: cy}, z.label || id));
+    if (id === "desk") {
+      const g = s("g", {id: "laptop-desk01", transform: `translate(${cx},${cy - 30})`, "data-agent": "disconnected"});
+      g.append(s("text", {class: "laptop-icon", "text-anchor": "middle"}, "💻"),
+        s("text", {id: "laptop-lock-overlay", x: 22, y: 0, display: "none"}, "🔒"),
+        s("text", {id: "laptop-isolated-overlay", class: "iso-label", "text-anchor": "middle", y: 22, display: "none"}, "ISOLATED"));
+      labels.push(g);
+    }
+  }
+  for (const l of cfg.links) {
+    const [a, b] = l.split("-").map((n) => toPx(cfg.nodes[n].pos, side));
+    svg.append(s("line", {id: `link-${l}`, x1: a[0], y1: a[1], x2: b[0], y2: b[1], "data-state": "none", "stroke-width": 2}));
+  }
+  svg.append(...labels);
+  const [dy1, dy2] = [toPx([0, side / 3], side)[1], toPx([0, (2 * side) / 3], side)[1]];
+  svg.append(s("line", {id: "door-marker", x1: 80, y1: dy1, x2: 80, y2: dy2, stroke: "#ffffff", "stroke-width": 8}),
+    s("text", {class: "door-label", x: 70, y: (dy1 + dy2) / 2, "text-anchor": "end"}, "DOOR"));
+  for (const [n, nd] of Object.entries(cfg.nodes)) {
+    const [x, y] = toPx(nd.pos, side);
+    svg.append(s("circle", {id: `node-${n}`, cx: x, cy: y, r: 14, "data-status": "unknown"}),
+      s("text", {class: "node-label", x, y: y + 5, "text-anchor": "middle"}, n));
+  }
+}
+
+function draw(cfg) {
+  const st = store.state;
+  if (!st) return;
+  for (const id of Object.keys(cfg.zones)) $(`#zone-${id}`).dataset.fill = zoneFill(st.zones?.[id]);
+  const hasNodes = Object.keys(st.nodes || {}).length > 0;
+  for (const n of Object.keys(cfg.nodes)) {
+    $(`#node-${n}`).dataset.status = !hasNodes ? "unknown" : st.nodes[n]?.online ? "online" : "offline";
+  }
+  for (const l of cfg.links) {
+    const ln = $(`#link-${l}`), v = st.links?.[l];
+    ln.dataset.state = linkState(v);
+    ln.setAttribute("stroke-width", 2 + Math.min(v?.z ?? 0, 10) * 0.8);
+  }
+  const host = "DESK-01";
+  const look = agentLook(st.agents?.[host]);
+  $("#laptop-desk01").dataset.agent = look.status;
+  $("#laptop-lock-overlay").setAttribute("display", look.locked ? "inline" : "none");
+  $("#laptop-isolated-overlay").setAttribute("display", look.isolated ? "inline" : "none");
+  $("#occupancy").textContent = st.occupancy ?? "";
+}
+
+export async function initMap() {
+  let cfg = DEFAULT_ROOM;
+  try { cfg = await api("/api/config/room"); } catch { /* 404 or offline: use defaults */ }
+  if (!cfg?.zones || !cfg?.nodes || !cfg?.links) cfg = DEFAULT_ROOM;
+  build($("#floor-map"), cfg);
+  onState(() => draw(cfg));
+  draw(cfg);
+}

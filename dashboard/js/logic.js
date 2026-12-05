@@ -60,3 +60,21 @@ export function checkMark(ev, evidence = new Map(), events = []) {
 export function pickAlert(events, ackedIds = new Set()) {
   return events.findLast((e) => String(e.type).startsWith("alert.") && severityRank(e.severity) >= 3 && !ackedIds.has(e.id)) ?? null;
 }
+// --- B2.3 Floor map ---
+export const DEFAULT_ROOM = {
+  room: {name: "Demo Lab", side_m: 3.0},
+  nodes: {0: {name: "NW", pos: [0, 0]}, 1: {name: "NE", pos: [3, 0]}, 2: {name: "SE", pos: [3, 3]}, 3: {name: "SW", pos: [0, 3]}},
+  links: ["0-1", "1-2", "2-3", "0-3", "0-2", "1-3"],
+  door: {link: "0-3", side: "left"},
+  zones: {
+    door: {label: "Entrance", polygon: [[0, 0], [1.5, 1.5], [0, 3]]},
+    desk: {label: "Desk (DESK-01)", polygon: [[0, 0], [3, 0], [1.5, 1.5]]},
+    workbench: {label: "Workbench", polygon: [[3, 0], [3, 3], [1.5, 1.5]]},
+    rack: {label: "Server rack", polygon: [[0, 3], [3, 3], [1.5, 1.5]], restricted: true},
+  },
+};
+export const toPx = ([x, y], sideM) => { const s = 300 / sideM; return [80 + x * s, 80 + y * s]; };
+export const polygonPoints = (poly, sideM) => poly.map((p) => toPx(p, sideM).join(",")).join(" ");
+export const linkState = (l) => (!l || l.z == null ? "none" : l.z < 3 ? "ok" : l.z < 5 ? "warn" : "hot");
+export const zoneFill = (z) => (z?.occupied ? "occupied" : z?.presumed ? "presumed" : "empty");
+export const agentLook = (a) => ({locked: !!a?.locked, isolated: !!a?.isolated, status: a ? agentStatus(a) : "disconnected"});

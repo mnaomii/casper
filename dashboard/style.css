@@ -81,3 +81,22 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:8px 16px;min-he
 #alert-severity.sev-critical{background:var(--sev-critical)}
 .csf-chip{display:inline-block;margin:2px 6px 2px 0;padding:0 10px;border:1px solid #4fc3f7;border-radius:12px}
 #alert-actions{display:flex;gap:8px;margin-top:6px}
+/* B2.3 floor map */
+#floor-map polygon{stroke:#3a4a5a;stroke-width:2}
+#floor-map polygon[data-fill=empty]{fill:rgba(255,255,255,.05)}
+#floor-map polygon[data-fill=occupied]{fill:rgba(255,82,82,.45)}
+#floor-map polygon[data-fill=presumed]{fill:url(#hatch)}
+.zone-label{fill:#e8eef4;font-size:15px;text-anchor:middle;pointer-events:none}
+.door-label{fill:#fff;font-size:14px;font-weight:700}
+.node-label{fill:#0b0f14;font-size:14px;font-weight:700}
+.iso-label{fill:#ffab40;font-size:14px;font-weight:700}
+.laptop-icon{font-size:26px}
+#floor-map [id^="link-"]{stroke:#555;stroke-linecap:round}
+#floor-map [data-state=ok]{stroke:#2ecc71}
+#floor-map [data-state=warn]{stroke:#f1c40f}
+#floor-map [data-state=hot]{stroke:#ff5252}
+#floor-map circle[data-status=online]{fill:#2ecc71}
+#floor-map circle[data-status=offline]{fill:#ff5252}
+#floor-map circle[data-status=unknown]{fill:#7f8c8d}
+#occupancy{font-size:32px;font-weight:700}
+#occupancy::before{content:"Occupancy: ";font-weight:400;font-size:18px}

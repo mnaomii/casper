@@ -82,3 +82,14 @@ test("pickAlert", () => {
   assert.equal(pickAlert(evs, new Set()).id, "d");
   assert.equal(pickAlert(evs, new Set(["d"])).id, "a");
 });
+
+import {polygonPoints, linkState, zoneFill, agentLook, toPx} from "../js/logic.js";
+test("map helpers", () => {
+  assert.equal(polygonPoints([[0, 0], [3, 0], [1.5, 1.5]], 3), "80,80 380,80 230,230");
+  assert.deepEqual(toPx([3, 3], 3), [380, 380]);
+  assert.deepEqual([{z: 2.9}, {z: 3}, {z: 5}, undefined, {z: null}].map(linkState), ["ok", "warn", "hot", "none", "none"]);
+  assert.equal(zoneFill({occupied: false, presumed: true}), "presumed");
+  assert.equal(zoneFill({occupied: true, presumed: true}), "occupied");
+  assert.equal(zoneFill(undefined), "empty");
+  assert.deepEqual(agentLook({connected: true, locked: true}), {locked: true, isolated: false, status: "locked"});
+});

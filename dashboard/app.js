@@ -5,6 +5,7 @@ import {initTimeline} from "./js/timeline.js";
 import {initTopbar} from "./js/topbar.js";
 import {initLogsVsBody} from "./js/logsvsbody.js";
 import {initAlertCard} from "./js/alertcard.js";
+import {initMap} from "./js/map.js";
 
 const toast = document.querySelector("#toast");
 let toastTimer;
@@ -24,6 +25,7 @@ initTopbar();
 initTimeline();
 initLogsVsBody();
 initAlertCard(say);
+initMap();
 connectWs();
 
 document.querySelector("#btn-lock-desk01").onclick = async () => {
