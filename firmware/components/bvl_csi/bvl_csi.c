@@ -1,7 +1,345 @@
-// Stub implementation (card A1.1); filled by A1.3 and A1.4.
+// bvl_csi: Wi-Fi STA (never connected) + ESP-NOW broadcast probes on a fixed channel and PHY rate (card A1.3),
+// CSI capture + node MAC table, CSI lines formatted in a task, never in the callback (card A1.4).
+// Structure follows esp-csi `csi_send` (Apache-2.0). Callbacks only touch counters: no printing.
+// Verify API names against the installed ESP-IDF (written without a toolchain).
 #include "bvl_csi.h"
+
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "bvl_io.h"
+#include "esp_event.h"
+#include "esp_idf_version.h"
+#include "esp_netif.h"
+#include "esp_now.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
+
+#define TX_TASK_STACK 3072
+#define TX_TASK_PRIO 10
+#define DBG_TASK_STACK 3072
+#define DBG_TASK_PRIO 4
+
+static const uint8_t BROADCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+static atomic_uint s_tx_ok, s_tx_fail, s_rx_probe;
+static volatile uint16_t s_rate_hz = CONFIG_BVL_DEFAULT_RATE_HZ;
+static volatile uint8_t s_channel = CONFIG_BVL_DEFAULT_CHANNEL;
+static uint32_t s_seq;
+
+// ---- node MAC table (A1.4), learned from probes
+typedef struct {
+    uint8_t mac[6];
+    volatile bool known;
+    volatile uint32_t last_seq;
+} bvl_node_t;
+static bvl_node_t s_nodes[4];
+
+// ---- CSI queue (A1.4)
+#define CSI_QUEUE_LEN 32
+#define FMT_TASK_STACK 4096
+#define FMT_TASK_PRIO 18            // below the Wi-Fi task
+typedef struct {
+    int8_t src;
+    int32_t seq;
+    int8_t rssi;
+    int8_t noise_floor;
+    uint8_t rate, sig_mode, mcs, cwb, channel;
+    uint32_t ts_us;
+    uint8_t first_word_invalid;
+    uint16_t len;
+    uint8_t buf[CONFIG_BVL_CSI_OUT_BYTES];
+} csi_item_t;
+static QueueHandle_t s_csi_q;
+static atomic_uint s_drop_unknown, s_drop_queue;
+
+uint32_t bvl_csi_tx_ok(void) { return (uint32_t)atomic_load(&s_tx_ok); }
+uint32_t bvl_csi_tx_fail(void) { return (uint32_t)atomic_load(&s_tx_fail); }
+uint32_t bvl_csi_rx_probe(void) { return (uint32_t)atomic_load(&s_rx_probe); }
+uint8_t bvl_csi_channel(void) { return s_channel; }
+
+void bvl_csi_set_rate(uint16_t hz)
+{
+    if (hz >= 1 && hz <= 200) {
+        s_rate_hz = hz;
+    }
+}
+
+static void log_err(const char *what, esp_err_t err)
+{
+    char buf[96];
+    snprintf(buf, sizeof buf, "LOG,%u,E,%s failed %s", (unsigned)bvl_node_id(), what, esp_err_to_name(err));
+    bvl_out_line(buf);
+}
+
+// ------------------------------------------------------------------ callbacks (counters only)
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
+static void on_sent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status)
+{
+    (void)tx_info;
+#else
+static void on_sent(const uint8_t *mac, esp_now_send_status_t status)
+{
+    (void)mac;
+#endif
+    if (status == ESP_NOW_SEND_SUCCESS) {
+        atomic_fetch_add(&s_tx_ok, 1);
+    } else {
+        atomic_fetch_add(&s_tx_fail, 1);
+    }
+}
+
+static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int len)
+{
+    (void)info;
+    if (len != (int)sizeof(bvl_probe_t) || data == NULL) {
+        return;
+    }
+    const bvl_probe_t *p = (const bvl_probe_t *)data;
+    if (memcmp(p->magic, "BVL1", 4) != 0) {
+        return;
+    }
+    atomic_fetch_add(&s_rx_probe, 1);
+    uint8_t id = p->node_id;
+    if (id <= 3 && id != bvl_node_id() && info != NULL && info->src_addr != NULL) {
+        memcpy(s_nodes[id].mac, info->src_addr, 6);
+        s_nodes[id].last_seq = p->seq;
+        s_nodes[id].known = true;
+    }
+}
+
+static int node_for_mac(const uint8_t *mac)
+{
+    for (int i = 0; i < 4; i++) {
+        if (s_nodes[i].known && memcmp(s_nodes[i].mac, mac, 6) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// CSI callback: copy and queue only (runs in the Wi-Fi task).
+static void on_csi(void *ctx, wifi_csi_info_t *info)
+{
+    (void)ctx;
+    static csi_item_t item;         // only the Wi-Fi task runs this callback
+    if (info == NULL || info->buf == NULL) {
+        return;
+    }
+    int src = node_for_mac(info->mac);
+    if (src < 0) {
+        atomic_fetch_add(&s_drop_unknown, 1);
+        return;
+    }
+    const wifi_pkt_rx_ctrl_t *rx = &info->rx_ctrl;
+    item.src = (int8_t)src;
+    item.seq = (int32_t)s_nodes[src].last_seq;
+    item.rssi = rx->rssi;
+    item.noise_floor = rx->noise_floor;
+    item.rate = rx->rate;
+#if CONFIG_SOC_WIFI_HE_SUPPORT
+    item.sig_mode = 0;              // HE chips (C5/C6) report these differently: 0 = not available
+    item.mcs = 0;
+    item.cwb = 0;
+#else
+    item.sig_mode = rx->sig_mode;
+    item.mcs = rx->mcs;
+    item.cwb = rx->cwb;
+#endif
+    item.channel = rx->channel;
+    item.ts_us = rx->timestamp;
+    item.first_word_invalid = info->first_word_invalid ? 1 : 0;
+    item.len = info->len < CONFIG_BVL_CSI_OUT_BYTES ? info->len : CONFIG_BVL_CSI_OUT_BYTES;
+    memcpy(item.buf, info->buf, item.len);
+    if (xQueueSend(s_csi_q, &item, 0) != pdTRUE) {
+        atomic_fetch_add(&s_drop_queue, 1);
+    }
+}
+
+// ------------------------------------------------------------------ tasks
+static void tx_task(void *arg)
+{
+    (void)arg;
+    bvl_probe_t probe;
+    for (;;) {
+        memcpy(probe.magic, "BVL1", 4);
+        probe.node_id = bvl_node_id();
+        probe.seq = s_seq++;
+        probe.cycle = 0;
+        probe.flags = 0;
+        esp_err_t err = esp_now_send(BROADCAST, (const uint8_t *)&probe, sizeof probe);
+        if (err != ESP_OK) {
+            atomic_fetch_add(&s_tx_fail, 1);
+        }
+        uint32_t ms = 1000u / (s_rate_hz ? s_rate_hz : 1);
+        vTaskDelay(pdMS_TO_TICKS(ms) > 0 ? pdMS_TO_TICKS(ms) : 1);
+    }
+}
+
+// Temporary 1 s debug line (A1.7 replaces it with HB).
+static void dbg_task(void *arg)
+{
+    (void)arg;
+    char buf[96];
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        snprintf(buf, sizeof buf, "LOG,%u,I,probe tx_ok=%lu tx_fail=%lu rx=%lu", (unsigned)bvl_node_id(),
+                 (unsigned long)bvl_csi_tx_ok(), (unsigned long)bvl_csi_tx_fail(),
+                 (unsigned long)bvl_csi_rx_probe());
+        bvl_out_line(buf);
+    }
+}
+
+// Formats CSI lines (contract §10.2) outside the callback; reports drops every 5 s.
+static void csi_fmt_task(void *arg)
+{
+    (void)arg;
+    static csi_item_t it;
+    static char line[BVL_LINE_MAX];
+    static const char HEX[] = "0123456789abcdef";
+    uint32_t rep_unknown = 0, rep_queue = 0;
+    TickType_t next_report = xTaskGetTickCount() + pdMS_TO_TICKS(5000);
+    for (;;) {
+        if (xQueueReceive(s_csi_q, &it, pdMS_TO_TICKS(500)) == pdTRUE) {
+            int n = snprintf(line, sizeof line, "CSI,%u,%d,%ld,%d,%d,%u,%u,%u,%u,%u,%lu,%u,%u,",
+                             (unsigned)bvl_node_id(), (int)it.src, (long)it.seq, (int)it.rssi,
+                             (int)it.noise_floor, it.rate, it.sig_mode, it.mcs, it.cwb, it.channel,
+                             (unsigned long)it.ts_us, it.first_word_invalid, it.len);
+            if (n > 0 && (size_t)n + 2u * it.len < sizeof line) {
+                for (uint16_t i = 0; i < it.len; i++) {
+                    line[n++] = HEX[it.buf[i] >> 4];
+                    line[n++] = HEX[it.buf[i] & 0x0F];
+                }
+                line[n] = '\0';
+                bvl_out_line(line);
+            } else {
+                atomic_fetch_add(&s_drop_queue, 1);     // line would not fit BVL_LINE_MAX
+            }
+        }
+        if ((int32_t)(xTaskGetTickCount() - next_report) >= 0) {
+            next_report += pdMS_TO_TICKS(5000);
+            uint32_t du = atomic_load(&s_drop_unknown), dq = atomic_load(&s_drop_queue);
+            if (du != rep_unknown || dq != rep_queue) {
+                snprintf(line, sizeof line, "LOG,%u,W,csi_drop unknown=%lu queue=%lu", (unsigned)bvl_node_id(),
+                         (unsigned long)(du - rep_unknown), (unsigned long)(dq - rep_queue));
+                bvl_out_line(line);
+                rep_unknown = du;
+                rep_queue = dq;
+            }
+        }
+    }
+}
+
+static esp_err_t csi_start(void)
+{
+#if CONFIG_SOC_WIFI_HE_SUPPORT
+    // C5/C6: struct differs; fields as in esp-csi csi_recv (NOT verified on hardware, see docs/hardware.md).
+    wifi_csi_config_t csi = {
+        .enable = true,
+        .acquire_csi_legacy = true,
+        .acquire_csi_ht20 = true,
+        .acquire_csi_ht40 = false,
+        .acquire_csi_su = false,
+        .acquire_csi_mu = false,
+        .acquire_csi_dcm = false,
+        .acquire_csi_beamformed = false,
+        .acquire_csi_he_stbc = 0,
+        .val_scale_cfg = 0,
+        .dump_ack_en = false,
+    };
+#else
+    wifi_csi_config_t csi = {
+        .lltf_en = true,
+        .htltf_en = true,
+        .stbc_htltf2_en = true,
+        .ltf_merge_en = true,
+        .channel_filter_en = false,
+        .manu_scale = false,
+        .shift = 0,
+    };
+#endif
+    esp_err_t err = esp_wifi_set_csi_config(&csi);
+    if (err == ESP_OK) {
+        err = esp_wifi_set_csi_rx_cb(on_csi, NULL);
+    }
+    if (err == ESP_OK) {
+        err = esp_wifi_set_csi(true);
+    }
+    return err;
+}
+
+// ------------------------------------------------------------------ start
+static esp_err_t set_phy_rate(void)
+{
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
+    esp_now_rate_config_t rate = {
+        .phymode = WIFI_PHY_MODE_HT20,
+        .rate = WIFI_PHY_RATE_MCS0_LGI,
+        .ersu = false,
+        .dcm = false,
+    };
+    return esp_now_set_peer_rate_config(BROADCAST, &rate);
+#else
+    return esp_wifi_config_espnow_rate(WIFI_IF_STA, WIFI_PHY_RATE_MCS0_LGI);
+#endif
+}
 
 esp_err_t bvl_csi_start(void)
 {
+    esp_err_t err;
+    ESP_ERROR_CHECK(esp_netif_init());
+    err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        log_err("event_loop", err);
+        return err;
+    }
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    esp_wifi_set_ps(WIFI_PS_NONE);
+    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    err = esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
+    if (err != ESP_OK) {
+        log_err("set_channel", err);
+    }
+    // Never esp_wifi_connect(): the nodes never join a network (contract §4.2).
+
+    ESP_ERROR_CHECK(esp_now_init());
+    esp_now_register_send_cb(on_sent);
+    esp_now_register_recv_cb(on_recv);
+    esp_now_peer_info_t peer = {0};
+    memcpy(peer.peer_addr, BROADCAST, 6);
+    peer.ifidx = WIFI_IF_STA;
+    peer.channel = 0;
+    peer.encrypt = false;
+    err = esp_now_add_peer(&peer);
+    if (err != ESP_OK) {
+        log_err("add_peer", err);
+    }
+    err = set_phy_rate();
+    if (err != ESP_OK) {
+        log_err("espnow_rate", err);
+    }
+
+    s_csi_q = xQueueCreate(CSI_QUEUE_LEN, sizeof(csi_item_t));
+    if (s_csi_q == NULL) {
+        log_err("csi_queue", ESP_ERR_NO_MEM);
+    } else {
+        xTaskCreate(csi_fmt_task, "csi_fmt", FMT_TASK_STACK, NULL, FMT_TASK_PRIO, NULL);
+        err = csi_start();
+        if (err != ESP_OK) {
+            log_err("csi_start", err);
+        }
+    }
+
+    xTaskCreate(tx_task, "bvl_tx", TX_TASK_STACK, NULL, TX_TASK_PRIO, NULL);
+    xTaskCreate(dbg_task, "bvl_dbg", DBG_TASK_STACK, NULL, DBG_TASK_PRIO, NULL);
     return ESP_OK;
 }
