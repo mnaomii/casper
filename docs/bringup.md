@@ -1,89 +1,123 @@
-# Hardware bring-up, delivery option (b) (role A)
+# Hardware bring-up, 2 boards + 2 ext transmitters (role A, card A1.13)
 
-This is a checklist for the first day with the 4 boards. Node 0 is on a USB data cable to the SOC laptop. Nodes 1..3 run on power banks and relay their lines over ESP-NOW (card A1.11).
+This is the checklist for the demo layout: two ESP32s at the door corners and two ordinary devices as transmitters. Both boards are on USB to the SOC laptop; there is no relay.
 
-What to fill in on the way goes to [hardware.md](hardware.md). Run every command from the repo root unless it says `firmware/`. Commands are for Windows PowerShell.
+| Corner (contract §9) | Device | id / slot |
+|---|---|---|
+| N0 NW (0,0) | ESP32-C6 mini, native USB (no Uno) | `ID 0`, door node |
+| N1 NE (3,0) | laptop, Wi-Fi adapter on 802.11a/b/g | ext slot 1: `TX 1 <laptop mac>` on both boards |
+| N2 SE (3,3) | phone hotspot, channel 6 | ext slot 2: `TX 2 <phone bssid>` on both boards |
+| N3 SW (0,3) | ESP32-CAM through the Arduino Uno | `ID 3` |
 
-If a step fails, the "If it fails" line says what to look at first. If the relay itself does not work, use the fallback in `hardware.md`: option (a) with 4 USB data cables. The same firmware works there, built with `BVL_RELAY_MODE=n`.
+The backend gets 5 links: `0-3` (ESP-NOW between the boards) and `0-1`, `0-2`, `1-3`, `2-3` (CSI from the laptop and the phone). There is no `1-2`: both ends are transmitters. What you measure goes to [hardware.md](hardware.md). Commands are for Windows PowerShell, from the repo root unless they say `firmware/`.
 
 ## 0. Before you start
 
-- Have 4 identical boards plus a spare, labelled N0..N3 with tape, and 1 USB **data** cable. A charge-only cable shows no COM port.
-- Have 3 power banks that do not switch off at low current. Test each one for 5 min with a board on it.
-- Install ESP-IDF v5.3 or v5.4 (card A0.1) and use the "ESP-IDF PowerShell" shortcut it creates.
-- Merge the firmware PRs first: #261..#265, then #273.
+- 1 USB A-B data cable (Uno) and 1 USB-A to USB-C data cable (C6). A charge-only cable shows no COM port.
+- ESP-IDF v5.4 (card A0.1), from the "ESP-IDF PowerShell" shortcut.
+- The ESP32-CAM is wired to the Uno: 5V, GND, U0TXD, U0RXD, IO0. The Uno's RESET is held to GND, so the Uno is only a USB-serial bridge.
 
-## 1. Build (once)
+## 1. Build (one binary per chip, same settings)
 
 ```powershell
 cd firmware
-idf.py set-target esp32      # or esp32s3 / esp32c3 / esp32c6: the chip from hardware.md "Boards"
-idf.py menuconfig            # Body-vs-Logs -> [*] Relay delivery over ESP-NOW (power banks)
-idf.py build
+idf.py -B build-demo-esp32c6 -D IDF_TARGET=esp32c6 -D SDKCONFIG=build-demo-esp32c6/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ext" build
+idf.py -B build-demo-esp32   -D IDF_TARGET=esp32   -D SDKCONFIG=build-demo-esp32/sdkconfig   -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ext" build
 ```
 
-- With relay on, `Default probe rate` becomes 20 by itself. Leave `Default Wi-Fi channel` at the channel from A0.5.
-- **If it fails:** these spots were never compiled (see the morning report):
-  - the version guards around the ESP-NOW send callback and `esp_now_set_peer_rate_config`;
-  - the `sdkconfig.defaults` option names;
-  - the C5/C6 CSI config.
+- `sdkconfig.defaults.ext` turns on ext mode (`BVL_EXT_TX_MODE`, 20 lines/s cap per transmitter).
+- For the C6, ESP-IDF also reads `sdkconfig.defaults.esp32c6` by itself: console over native USB.
+- Each build needs its own `SDKCONFIG` file. Without it, a `firmware/sdkconfig` left over from another build wins over the defaults.
+- Radiowatch is not in this build (Kconfig: ext mode and radiowatch exclude each other). Scenario 7 stays a replay.
 
-  Paste the first error into an issue tagged A1.x.
+## 2. Flash and set the ids
 
-## 2. Flash and set the ID of each board (one at a time, on USB)
+**ESP32-C6 (N0), native USB:**
 
 ```powershell
-idf.py -p COM5 flash monitor     # COM number from Device Manager; Ctrl+] leaves the monitor
+idf.py -B build-demo-esp32c6 -p COM6 flash monitor     # COM from Device Manager; Ctrl+] leaves the monitor
 ```
 
-- In the monitor, type `ID 0` for N0, `ID 1` for N1, and so on. The board answers `LOG,<old>,I,ACK ID <n>` and reboots.
-- Then type `PING`. The answer must be `LOG,<n>,I,PONG` with the new number.
-- Write the chip, MAC and COM port of each board into hardware.md "Boards".
-- **All four boards need the same build** (same relay setting).
-- **If it fails:**
-  - No COM port: use another cable, or install the CP210x/CH340 driver.
-  - Garbage on screen: the baud is not 921600, or the board has native USB (then the baud does not matter).
+Type `ID 0`, wait for the reboot, then `PING`: the answer is `LOG,0,I,PONG`.
 
-## 3. Place them
+**ESP32-CAM (N3), through the Uno:**
 
-1. Plug N0 into the SOC laptop and leave it there.
-2. Put N1..N3 on their power banks in their corners. Keep them at the same height, and do not put a board right next to metal.
-3. Wait about 5 s. Each node sends to node 0 only after it has heard node 0's probes. Lines from before that are dropped and counted as `nopeer`.
+1. Connect IO0 to GND and press RST on the CAM.
+2. Flash from `firmware/build-demo-esp32`:
+   ```powershell
+   python -m esptool --chip esp32 --port COM4 --baud 115200 --before no_reset --after no_reset write_flash "@flash_args"
+   ```
+3. Remove IO0 from GND and press RST.
+4. Open a monitor at the console baud (921600 by default) and type `ID 3`, then `PING`: the answer is `LOG,3,I,PONG`.
 
-## 4. Relay check
+- The first bring-up (2026-12-05) used CAM = node 0 and C6 = node 1: both ids must change.
+- Never use `ID 1` or `ID 2`: those are the ext slots.
+- **If it fails:** no COM port means a charge-only cable or a missing CH340 driver. Garbage on the CAM means a wrong baud. If the Uno bridge does not carry 921600 baud, rebuild the CAM with `CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200` and use `RATE 20` on the C6 (see hardware.md "Delivery option").
+
+## 3. Channel
+
+The phone hotspot picks the channel (our iPhone: 6). Read it on a laptop joined to the hotspot (`netsh wlan show interfaces`, line "Channel"), then on both boards:
+
+```
+CH 6
+```
+
+`HB` lines show the channel as the 9th field. `config/room.yaml` `sensing.channel` follows it (card A1.14).
+
+## 4. The laptop transmitter (N1)
+
+1. Device Manager → Wi-Fi adapter → Advanced → Wireless mode = **802.11a/b/g**. Write down the old value and put it back after the event. The ESP32-CAM gets CSI only from legacy OFDM frames; on 802.11n it drops to about 0.3 lines/s.
+2. Windows Wi-Fi settings → the hotspot network → **Random hardware addresses: off**, so the MAC stays the same after every reconnect.
+3. Join the hotspot and start the traffic:
+   ```powershell
+   py tools\ext_tx.py --hz 50                # target: the default gateway (the hotspot)
+   py tools\ext_tx.py --to 172.20.10.1        # same, with the iPhone gateway written out
+   ```
+   It prints `sent=...` every 5 s. `send failed` means the laptop left the hotspot.
+
+Measured: about 4 lines/s reach the CAM and 7 the C6, whatever `--hz` is.
+
+## 5. Bind the transmitters (both boards)
+
+On each board:
+
+```
+SEEN
+TX 1 <laptop mac>
+TX 2 <phone bssid>
+TX
+```
+
+- `SEEN` lists the busiest transmitters on the channel: the laptop is the one sending the most, the phone's BSSID is its hotspot address.
+- `TX` must list slot 1 and slot 2. The bindings are saved in NVS.
+- **Every time the hotspot restarts, its BSSID changes**: run `SEEN` and redo `TX 2 <new bssid>` on BOTH boards. The laptop's MAC stays.
+- Do not run `SEEN` while recording: it prints nearby MACs.
+
+## 6. Check the links
 
 ```powershell
-.venv\Scripts\python.exe tools\relay_check.py --rate 20
+.venv\Scripts\python.exe tools\serial_stats.py --seconds 30 --min-rate 15 --links 0-3,0-1,0-2,1-3,2-3
 ```
 
-- It listens for 5 s, then:
-  - pings node 0 directly and nodes 1..3 with `TO <n> PING`;
-  - sends `RATE 20`, and expects the ACK from all 4.
-- The table shows, per node:
-  - the port: all of them on node 0's COM port;
-  - HB lines;
-  - CSI lines/s;
-  - the channel.
-- It also shows the 12 directed link rates. The last line is `PASS` or `FAIL <reasons>`.
-- With `--channel <c>` it also checks the channel change and pings again on the new channel. The ACK of nodes 1..3 for `CH` may be lost, and that is expected.
-- **If it fails:**
-  - `nothing heard from node n`: the board is off (check the power bank), has the wrong ID, or was built without relay.
-  - `nodes report different channels`: one board has another channel saved in NVS. Plug it into USB and type `CH <c>` there.
-  - A link under 16 Hz, or `relay_drop` warnings: move the boards closer or away from metal, or try `RATE 15`.
-  - Node n does not answer `TO n PING` but it is heard: commands are not getting through. Check that #273 is in the build.
+`--links` comes with card A1.14. Without it, read the per-link rates in `sensing.html`.
 
-## 5. Throughput (card A1.10)
+Expected rates:
 
-```powershell
-.venv\Scripts\python.exe tools\serial_stats.py --seconds 30 --min-rate 16 --port COM5
-```
+| Link | What | Lines/s |
+|---|---|---|
+| `0-3` | C6 <-> CAM, ESP-NOW | about 30 to 40 per direction (>= 20) |
+| `0-1` | laptop -> C6 | about 7 |
+| `0-2` | phone -> C6 | about 6 |
+| `1-3` | laptop -> CAM | about 4 |
+| `2-3` | phone -> CAM | about 1 to 3 |
 
-- Paste the table into hardware.md and close issue #23.
-- **If it fails:** with `fw_dropped_logs` above 0, node 0 cannot print fast enough at 921600 baud. Lower the rate with `RATE 15`.
+Paste the measured rates into hardware.md "Throughput".
 
-## 6. Backend
+**If it fails:**
+- An ext link at 0: check the binding (`TX`), the a/b/g setting and that `ext_tx.py` is running.
+- A slow ext link: move the laptop closer. The cap is `BVL_EXT_MAX_HZ`.
+- One board dead: fall back to the one-board ext star (#320, 3 transmitters).
 
-Start the backend as in the README.
-- The serial source sees one port and calls it node 0 (needs #281). Commands from the dashboard for nodes 1..3 go out as `TO <n> ...` through node 0.
-- `CH` and `RATE` from the dashboard go to node 0, which forwards them to the other three.
-- Then continue with A1.6b, A4.3 (foil), A7.1 and A7.3 (recordings).
+## 7. Backend
+
+Start the backend as in the README with both COM ports. `config/room.yaml` describes this layout (card A1.14). Then continue with A4.3 (foil), A6.3 and A7.3 (recordings).

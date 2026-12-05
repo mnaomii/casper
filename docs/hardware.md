@@ -4,32 +4,42 @@ Filled in by hand during setup (cards A0.1, A0.4, A1.10, A4.3, A7.4). Empty cell
 
 ## Boards
 
+2-board layout (card A1.13, decision #344): the team has exactly two ESP32s. Both run the same demo settings (`sdkconfig.defaults.ext`), one build per chip. Corners as contract §9.
+
 | Label | Chip | Flash/PSRAM | USB bridge (CP210x/CH340/native) | MAC | COM port | Notes |
 |---|---|---|---|---|---|---|
-| N0 | ESP32-D0WD-V3 (rev v3) | 4 MB flash / PSRAM not checked | CH340 (Arduino Uno used as USB-serial bridge, Uno RESET held to GND) | 68:09:47:9a:a2:84 | COM4 | ESP32-CAM board, the only ESP32 at the hackathon. Flash: IO0 to GND, press RST. Runs ext mode (`BVL_EXT_TX_MODE=y`) with a phone hotspot and laptops as transmitters. |
-| N1 |  |  |  |  |  |  |
-| N2 |  |  |  |  |  |  |
-| N3 |  |  |  |  |  |  |
-| SPARE |  |  |  |  |  |  |
+| N0 | ESP32-C6FH4 (ESP32-C6 Super Mini) | 4 MB flash / no PSRAM | native USB-Serial-JTAG (VID 303A:1001) | e4:b3:23:a2:f6:f8 | COM6 | NW corner, `ID 0`, door node. Needs the #345 C6 fixes (11b/g/n, legacy CSI, USB buffer 4096). Console over USB: `sdkconfig.defaults.esp32c6`. |
+| N1 | laptop (ext slot 1) | - | - | per laptop (`SEEN`) | - | NE corner. Wi-Fi adapter on 802.11a/b/g, random hardware addresses off for the hotspot, runs `tools/ext_tx.py`. |
+| N2 | phone hotspot (ext slot 2) | - | - | BSSID changes on every hotspot restart (`SEEN`) | - | SE corner. iPhone hotspot, channel 6 (the iPhone picks it). |
+| N3 | ESP32-D0WD-V3 (rev v3), ESP32-CAM | 4 MB flash / PSRAM not checked | CH340 (Arduino Uno used as USB-serial bridge, Uno RESET held to GND) | 68:09:47:9a:a2:84 | COM4 | SW corner, `ID 3` (was node 0 in the first bring-up). Flash: IO0 to GND, press RST. |
 
-The 4 square boards (N0..N3) must be identical chips; if they are mixed, say so in Notes (A2.3 then needs one layout per chip).
+No SPARE. Never give a board `ID 1` or `ID 2`: those ids are the ext slots. The two boards are different chips: the backend must decode each with its own layout (card A1.14).
 
 ## Cables and hub
 
-- USB data cables (2 to 3 m, data-capable): count, lengths: 1 USB-B cable (Arduino Uno to laptop), about 1 m; the ESP32-CAM is wired to the Uno with jumper wires (5V, GND, U0TXD, U0RXD, IO0).
-- USB hub: model, powered yes/no: none (one board only).
+- USB data cables: 1 USB A-B cable, about 1 m (Arduino Uno to laptop; the ESP32-CAM is wired to the Uno with jumper wires: 5V, GND, U0TXD, U0RXD, IO0), and 1 USB-A to USB-C data cable, about 1 m (ESP32-C6 to laptop).
+- USB hub: none (2 boards, 2 laptop ports).
 
 ## Delivery option
 
-Decided at C1 (contract §4.2): (a) USB hub to the SOC laptop, or (b) power banks + relay over ESP-NOW to node 0 (`RATE` <= 25, card A1.11). There is no Wi-Fi/UDP option.
+Decided at C1 (contract §4.2): (a) USB to the SOC laptop, or (b) power banks + relay over ESP-NOW to node 0 (`RATE` <= 25, card A1.11). There is no Wi-Fi/UDP option.
 
-- Decision: **(b) power banks + relay to node 0**, 2026-12-05 (Cosma06, to be confirmed by the team).
-- Node 0 stays on a USB data cable to the SOC laptop and relays the lines of nodes 1..3 (firmware `BVL_RELAY_MODE=y`, card A1.11).
-- Nodes 1..3 run on power banks (3 needed; pick models that do not auto-switch-off at low current).
-- Relay mode runs at `RATE` <= 25: use `RATE 20` (Kconfig default becomes 20 when `BVL_RELAY_MODE=y`). Serial budget at node 0: 12 streams x 20 Hz x ~300 chars = ~72 KB/s, under ~92 KB/s at 921600 baud.
-- A1.10 check in relay mode: `tools\serial_stats.py --seconds 30 --min-rate 16` on node 0's port.
-- Fallback if the relay fails or the rate is too low: option (a) with 2-3 m USB data cables.
-- First day with the boards: follow [bringup.md](bringup.md) (build, IDs, `tools\relay_check.py`).
+- Decision: **(a) both boards on USB to the SOC laptop**, no relay (card A1.13, 2026-12-05). The relay (A1.11) stays in the firmware, off.
+- Serial budget: the ESP32-CAM goes through the Uno. At 115200 baud that is about 11 KB/s, near the limit for the door link (about 30 to 40 lines/s) plus two ext sources. Use 921600 baud if the bridge carries it (the firmware default), otherwise `RATE 20` on the C6.
+- The C6 has native USB: its baud does not matter.
+- First day with the boards: follow [bringup.md](bringup.md).
+
+## Throughput
+
+Filled by A1.13 step 8 (HUMAN): `tools\serial_stats.py --seconds 30 --min-rate 15 --links 0-3,0-1,0-2,1-3,2-3`. Pass: `0-3` >= 20 Hz in both directions, each ext link >= 1 Hz.
+
+| Link | What | Lines/s |
+|---|---|---|
+| 0-3 / 3-0 | C6 <-> CAM (ESP-NOW) | |
+| 0-1 | laptop -> C6 | |
+| 0-2 | phone -> C6 | |
+| 1-3 | laptop -> CAM | |
+| 2-3 | phone -> CAM | |
 
 ## Foil measurements
 

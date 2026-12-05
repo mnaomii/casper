@@ -21,3 +21,18 @@ jobs:
           esp_idf_version: v5.4
           target: esp32
           path: firmware
+      # A1.13 demo config (2 boards, ext mode): one build per chip, own sdkconfig so the defaults apply.
+      - name: demo build (ESP32-CAM, esp32)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4
+          target: esp32
+          path: firmware
+          command: idf.py -B build-demo-esp32 -D SDKCONFIG=build-demo-esp32/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ext" build
+      - name: demo build (ESP32-C6 mini, esp32c6)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4
+          target: esp32c6
+          path: firmware
+          command: idf.py -B build-demo-esp32c6 -D SDKCONFIG=build-demo-esp32c6/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ext" build
