@@ -39,8 +39,8 @@ main{padding:16px;min-width:0}
 .kpi-value[data-sev=critical]{color:var(--crit)}
 .kpi-sub{font-size:12px;color:var(--muted)}
 #live-cols{align-items:flex-start}
-#lvb-col{flex:3 1 380px}
-#map-panel{flex:4 1 420px}
+#lvb-col{flex:4 1 420px} /* B2.21: Logs vs Room wider than the map so its rows stop wrapping */
+#map-panel{flex:3 1 380px}
 #incident-col{flex:2 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .scroll-x{overflow-x:auto}
 #floor-map{display:block;width:100%;height:auto;max-height:calc(100vh - 330px)} /* whole room above the fold */
@@ -123,6 +123,30 @@ main{padding:16px;min-width:0}
 .check-bad{background:var(--crit-bg)}
 .check-bad .lvb-check{color:var(--crit)}
 .check-na .lvb-check{color:var(--muted)}
+.lvb-time,.lvb-room,.lvb-check{white-space:nowrap}
+/* B2.21 alert flow: evidence of the shown alert, open-alert list, screen-reader announcer, map proof */
+.lvb-row.current{outline:1px solid var(--crit);outline-offset:-1px}
+#alert-queue{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 10px 8px}
+#alert-queue h3{margin:0 0 6px 6px;font-size:13px;font-weight:600;color:var(--muted)}
+#alert-queue ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.queue-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border-color:transparent;padding:4px 6px;min-height:32px}
+.queue-item:hover{background:var(--raised);border-color:transparent}
+.q-sev{font:700 11px var(--mono);letter-spacing:.04em;padding:1px 6px;border-radius:4px;color:var(--ink);background:var(--sev-low)}
+.q-sev.sev-medium{background:var(--sev-medium)}
+.q-sev.sev-high{background:var(--sev-high)}
+.q-sev.sev-critical{background:var(--sev-critical)}
+.q-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-time{font:12px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.q-more{padding:4px 6px;font-size:12px;color:var(--muted)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#floor-map #zone-focus{fill:none;stroke-width:4;stroke-linejoin:round;pointer-events:none}
+#zone-focus[data-sev=medium],#door-marker[data-alert=medium]{stroke:var(--med)}
+#zone-focus[data-sev=high],#door-marker[data-alert=high]{stroke:var(--high)}
+#zone-focus[data-sev=critical],#door-marker[data-alert=critical]{stroke:var(--crit)}
+#alert-proof{font-size:15px;fill:var(--text)}
+#alert-proof .proof-head{font-weight:700;fill:var(--high)}
+#alert-proof[data-sev=medium] .proof-head{fill:var(--med)}
+#alert-proof[data-sev=critical] .proof-head{fill:var(--crit)}
 [hidden]{display:none!important}
 #alert-card.sev-high{--glow:var(--sev-high)}
 #alert-card.sev-critical{--glow:var(--sev-critical)}
@@ -142,6 +166,7 @@ main{padding:16px;min-width:0}
 #floor-map polygon{stroke:var(--line);stroke-width:2;fill:var(--text);transition:fill-opacity .2s,fill .2s,stroke .2s}
 #floor-map polygon[data-fill=presumed]{fill:url(#hatch)}
 #floor-map polygon[data-alert=medium]{fill:var(--med);stroke:var(--med)}
+#floor-map polygon[data-alert]:not([data-alert=""]){stroke-width:2.5}
 #floor-map polygon[data-alert=high]{fill:var(--high);stroke:var(--high)}
 #floor-map polygon[data-alert=critical]{fill:var(--crit);stroke:var(--crit)}
 #motion-est{transition:transform .2s}

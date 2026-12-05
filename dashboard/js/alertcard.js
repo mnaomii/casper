@@ -1,6 +1,6 @@
 import {store, onEvent, onState} from "./store.js";
 import {api} from "./api.js";
-import {pickAlert, ackedIds, hhmmss, SEV_WORD, responseOutcome, roomAtAlert, logSays} from "./logic.js";
+import {pickAlert, ackedIds, hhmmss, SEV_WORD, responseOutcome, roomAtAlert, logSays, openAlerts} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -9,16 +9,21 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+const QUEUE_MAX = 6;
 
 let pinned = null;
 let rerender = () => {};
 // Show a specific alert (not just the newest) until the user returns to the latest.
 export function showAlert(id) { pinned = id; rerender(); }
+// B2.21: the map and Logs vs Room follow whichever alert the card shows.
+const shownFns = [];
+export const onShownAlert = (fn) => shownFns.push(fn);
 
 export function initAlertCard(say = () => {}) {
   const card = $("#alert-card");
   const title = el("h2", "", "No active alert");
   title.id = "alert-title";
+  title.tabIndex = -1; // focus lands here when the last alert is acknowledged
   const sev = el("span");
   sev.id = "alert-severity";
   const time = el("span");
@@ -52,7 +57,31 @@ export function initAlertCard(say = () => {}) {
   head.append(sev, time);
   card.replaceChildren(title, head, expl, room, resp, csf, ev, actions);
 
-  let cur = null;
+  const queue = $("#alert-queue"), queueHead = $("#queue-heading"), queueList = $("#alert-queue ul");
+  let queueKey = "";
+  // Rebuilt only when the list changes: render runs on every state tick and would steal keyboard focus.
+  const renderQueue = (a) => {
+    const others = openAlerts(store.events).filter((e) => e.id !== a?.id);
+    const key = others.map((e) => e.id).join();
+    if (key === queueKey) return;
+    queueKey = key;
+    queue.hidden = !others.length;
+    queueHead.textContent = `Also open (${others.length})`;
+    queueList.replaceChildren(...others.slice(0, QUEUE_MAX).map((e) => {
+      const b = el("button", "queue-item");
+      b.type = "button";
+      b.dataset.alertId = e.id;
+      b.append(el("span", `q-sev sev-${e.severity}`, SEV_WORD[e.severity] || e.severity), el("span", "q-title", e.title),
+        el("span", "q-time", hhmmss(e.ts)));
+      b.onclick = () => showAlert(e.id);
+      const li = el("li");
+      li.append(b);
+      return li;
+    }));
+    if (others.length > QUEUE_MAX) queueList.append(el("li", "q-more", `+${others.length - QUEUE_MAX} more in the Timeline`));
+  };
+
+  let cur = null, lastShown;
   const render = () => {
     const a = (cur = (pinned && store.byId.get(pinned)) || pickAlert(store.events, ackedIds(store.events)));
     latest.hidden = !pinned || a?.id !== pinned;
@@ -82,9 +111,15 @@ export function initAlertCard(say = () => {}) {
       li.dataset.eventId = id;
       return li;
     }));
+    if (!a && document.activeElement === ack) title.focus();
     ack.hidden = !a;
     link.hidden = !a;
     if (a) link.href = `/api/report/${encodeURIComponent(a.id)}`;
+    renderQueue(a);
+    if ((a?.id ?? null) !== lastShown) {
+      lastShown = a?.id ?? null;
+      shownFns.forEach((fn) => fn(a));
+    }
   };
   // The ack comes back to every open dashboard as an event (and lands in the audit log); render() then skips it.
   ack.onclick = async () => {
@@ -95,12 +130,22 @@ export function initAlertCard(say = () => {}) {
       await api("/api/events", {method: "POST", body: {type: "response.ack", source: "dashboard",
         title: `Acknowledged: ${a.title}`, related: [a.id]}});
       if (pinned === a.id) showAlert(null);
+      const left = openAlerts(store.events).filter((e) => e.id !== a.id).length;
+      say(left ? `Acknowledged · ${left} still open` : "Acknowledged · no open alerts");
     } catch (e) {
       say(`Error: ${e.message}`);
     } finally {
       ack.disabled = false;
+      (ack.hidden ? title : ack).focus(); // keyboard users stay on the card, on the next alert
     }
   };
+  // Screen readers hear new alerts; replayed history on page load stays quiet.
+  const announcer = $("#alert-announcer");
+  onEvent((e) => {
+    if (String(e.type).startsWith("alert.") && Date.now() / 1000 - e.ts <= 10) {
+      announcer.textContent = `New ${SEV_WORD[e.severity] || ""} alert: ${e.title}`;
+    }
+  });
   rerender = render;
   onEvent(render);
   onState(render);

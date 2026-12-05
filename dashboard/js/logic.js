@@ -212,17 +212,41 @@ export function responseOutcome(alert, events) {
   const planned = alert?.data?.response;
   if (!planned) return null;
   if (!alert.host || !AGENT_ACTION.test(planned)) return {kind: "plan", text: `Response: ${planned}`};
-  const rs = commandResults(events, alert.host, alert.ts - 2, alert.ts + 60);
+  // results until the next alert on the same host takes over (its lock is its own), at most 60 s
+  const next = events.find((e) => isAlert(e) && e.host === alert.host && e.ts > alert.ts + 2);
+  const rs = commandResults(events, alert.host, alert.ts - 2, Math.min(alert.ts + 60, next ? next.ts - 2 : Infinity));
   if (!rs.length) return {kind: "pending", text: `Response: ${planned}, waiting for the agent`};
   const failed = rs.filter((e) => !resultOk(e));
   const shown = failed.length ? failed : rs;
-  return {kind: failed.length ? "failed" : "ok", text: `Response: ${shown.map(resultText).join(" · ")} (${hhmmss(shown.at(-1).ts)})`};
+  return {kind: failed.length ? "failed" : "ok", text: `Response: ${[...new Set(shown.map(resultText))].join(" · ")} (${hhmmss(shown.at(-1).ts)})`};
 }
 const AGENT_WORD = {disconnected: "Agent not connected", connected: "Agent connected", locked: "Locked", isolated: "Isolated"};
 export function deskLine(agent, events, host) {
   const status = agent ? agentStatus(agent) : "disconnected";
   const r = commandResults(events, host).at(-1);
   return {status, text: AGENT_WORD[status], last: r ? `Last command: ${resultText(r)} at ${hhmmss(r.ts)}` : "", lastOk: r ? resultOk(r) : null};
+}
+// --- B2.21 Alert flow ---
+// Open (unacknowledged) alerts, worst first, newest first within a severity.
+export function openAlerts(events) {
+  const acked = ackedIds(events);
+  return events.filter((e) => isAlert(e) && !acked.has(e.id))
+    .sort((x, y) => severityRank(y.severity) - severityRank(x.severity) || y.ts - x.ts);
+}
+// The alert's proof in a few words for the map caption: what the logs said and what the room saw.
+export function proofLines(alert, events, byId) {
+  const out = [];
+  const add = (t) => { if (t && t !== "—" && !out.includes(t)) out.push(t); };
+  let crossings = 0;
+  for (const id of alert?.related || []) {
+    const ev = byId.get(id);
+    if (!ev || isAlert(ev)) continue;
+    if (ev.type === "door.cross") { crossings++; continue; }
+    if (isLogEvent(ev)) add(logSays(ev));
+    add(roomSays(ev, events));
+  }
+  if (crossings && !out.some((t) => t.endsWith("at door"))) add(`${crossings} door crossing${crossings === 1 ? "" : "s"}`);
+  return out.slice(0, 3);
 }
 // What the room showed for the alert's evidence (first related event the room can speak about).
 export function roomAtAlert(alert, events, byId) {

@@ -1,5 +1,5 @@
 import {store, onEvent} from "./store.js";
-import {showAlert} from "./alertcard.js";
+import {showAlert, onShownAlert} from "./alertcard.js";
 import {api} from "./api.js";
 import {hhmmss, isLogEvent, logSays, roomSays, checkMark, buildEvidenceMap} from "./logic.js";
 
@@ -27,6 +27,7 @@ export function initLogsVsBody() {
   const hosts = new Set();
   let onlySus = false;
   let picked = null;
+  let shownId = null; // B2.21: rows that are evidence of the alert on the card are highlighted
 
   const render = () => {
     bAll.setAttribute("aria-pressed", String(!onlySus));
@@ -46,6 +47,7 @@ export function initLogsVsBody() {
       tr.append(el("td", "lvb-time", hhmmss(ev.ts)), el("td", "lvb-log", logSays(ev)),
         el("td", "lvb-room", roomSays(ev, evs)), el("td", "lvb-check", c.label ? `${c.mark} ${c.label}` : c.mark));
       if (c.kind === "bad") { tr.dataset.alertId = c.alertId; tr.dataset.alertType = c.alertType;
+        if (c.alertId === shownId) tr.classList.add("current");
         tr.tabIndex = 0;
         if (ev.id === picked) {
           const a = el("a", "", "Report");
@@ -64,6 +66,7 @@ export function initLogsVsBody() {
     if (ev.host && !hosts.has(ev.host)) { hosts.add(ev.host); sel.append(new Option(ev.host, ev.host)); }
   };
   store.events.forEach(seen);
+  onShownAlert((a) => { shownId = a?.id ?? null; render(); });
   onEvent((ev) => { seen(ev); render(); });
   bAll.onclick = () => { onlySus = false; render(); };
   bSus.onclick = () => { onlySus = true; render(); };
