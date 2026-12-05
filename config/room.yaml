@@ -24,10 +24,10 @@ zones:
   workbench: {label: "Workbench",     polygon: [[3,0],[3,3],[1.5,1.5]]}
   rack:  {label: "Server rack",       polygon: [[0,3],[3,3],[1.5,1.5]], restricted: true}
 sensing:
-  # The phone hotspot (ext slot 2) sets the channel: an iPhone cannot choose it. It was on 6 (card A1.13) and
-  # came back on 1 on the evening of 2026-12-05, so both boards use 1 (`CH 1`). Venue scan for reference
-  # (2026-12-05, A0.5): ch1 = 10 BSSIDs, ch6 = 11, ch11 = 2. If the hotspot restarts on another channel, send
-  # `CH` to both boards and update this.
+  # The phone hotspot (ext slot 2) sets the channel and the boards follow it. The phone was changed on the
+  # evening of 2026-12-05: the old iPhone was on 6 (card A1.13), the new phone is on 1, so both boards use 1
+  # (`CH 1`). Venue scan for reference (2026-12-05, A0.5): ch1 = 10 BSSIDs, ch6 = 11, ch11 = 2. If the hotspot
+  # restarts on another channel, send `CH` to both boards and update this.
   channel: 1
   probe_rate_hz: 50
   window_s: 1.0

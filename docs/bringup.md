@@ -6,7 +6,7 @@ This is the checklist for the demo layout: two ESP32s at the door corners and tw
 |---|---|---|
 | N0 NW (0,0) | ESP32-C6 mini, native USB (no Uno) | `ID 0`, door node |
 | N1 NE (3,0) | laptop, Wi-Fi adapter on 802.11a/b/g | ext slot 1: `TX 1 <laptop mac>` on both boards |
-| N2 SE (3,3) | phone hotspot, channel 6 | ext slot 2: `TX 2 <phone bssid>` on both boards |
+| N2 SE (3,3) | phone hotspot (its channel; 1 since 2026-12-05 evening) | ext slot 2: `TX 2 <phone bssid>` on both boards |
 | N3 SW (0,3) | ESP32-CAM through the Arduino Uno | `ID 3` |
 
 The backend gets 5 links: `0-3` (ESP-NOW between the boards) and `0-1`, `0-2`, `1-3`, `2-3` (CSI from the laptop and the phone). There is no `1-2`: both ends are transmitters. What you measure goes to [hardware.md](hardware.md). Commands are for Windows PowerShell, from the repo root unless they say `firmware/`.
@@ -56,10 +56,10 @@ Type `ID 0`, wait for the reboot, then `PING`: the answer is `LOG,0,I,PONG`.
 
 ## 3. Channel
 
-The phone hotspot picks the channel (our iPhone: 6). Read it on a laptop joined to the hotspot (`netsh wlan show interfaces`, line "Channel"), then on both boards:
+The phone hotspot picks the channel (the old iPhone used 6; the phone used since the evening of 2026-12-05 is on 1). Read it on a laptop joined to the hotspot (`netsh wlan show interfaces`, line "Channel"), then send that channel to both boards, e.g.:
 
 ```
-CH 6
+CH 1
 ```
 
 `HB` lines show the channel as the 9th field. `config/room.yaml` `sensing.channel` follows it (card A1.14).
@@ -71,7 +71,7 @@ CH 6
 3. Join the hotspot and start the traffic:
    ```powershell
    py tools\ext_tx.py --hz 50                # target: the default gateway (the hotspot)
-   py tools\ext_tx.py --to 172.20.10.1        # same, with the iPhone gateway written out
+   py tools\ext_tx.py --to <gateway>          # same, with the gateway written out (ipconfig "Default Gateway")
    ```
    It prints `sent=...` every 5 s. `send failed` means the laptop left the hotspot.
 

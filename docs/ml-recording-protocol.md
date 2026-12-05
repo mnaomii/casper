@@ -12,7 +12,7 @@ Tonight's (Saturday 2026-12-05) labelled recordings train the presence, zone and
   | N2 | Phone hotspot |
   | N3 | ESP32-CAM |
 
-- Both boards on the hotspot channel (`CH 6`). If the hotspot restarts, re-bind it: `SEEN`, then `TX 2 <new bssid>` on **both** boards.
+- Both boards on the hotspot channel, the one in `config/room.yaml` (`CH 1` since the phone was changed on 2026-12-05). If the hotspot restarts, re-bind it: `SEEN`, then `TX 2 <new bssid>` on **both** boards.
 - **Don't move any board, the laptop or the phone after you start.** If something moves, record a new empty session and refit (ML7, #373).
 - `sensing.html` shows all 5 links with a rate above 0: link `0-3` at about 30-40/s, the ext links at about 1-7/s.
 - Run the empty calibration (`sensing.html` wizard) with nobody inside.
