@@ -64,3 +64,9 @@ def test_post_401(monkeypatch, capsys):
     _post(monkeypatch, 401, {"detail": "no"})
     assert inject.main(["zone.enter"]) == 1
     assert "401" in capsys.readouterr().out
+
+
+def test_list_scenarios(capsys):
+    from bvl.core.sim import SCENARIOS
+    assert inject.main(["--list-scenarios"]) == 0
+    assert capsys.readouterr().out.split() == list(SCENARIOS)
