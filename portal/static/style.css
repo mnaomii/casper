@@ -15,3 +15,16 @@ button:hover { background: #2b5283; }
 .notice.error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
 .hint { font-size: 0.8rem; color: #6b7280; }
 .blocked h1 { color: #991b1b; }
+/* chat (C2.3) */
+.who { font-size: 0.9rem; }
+form.inline { display: inline; margin-left: 0.75rem; }
+button.link { margin: 0; padding: 0.2rem 0.6rem; background: transparent; border: 1px solid #fff; font-size: 0.85rem; }
+.banner { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 0.5rem 0.75rem; border-radius: 4px; font-size: 0.9rem; }
+.messages { list-style: none; padding: 0; margin: 1rem 0; max-height: 55vh; overflow-y: auto; }
+.messages li { padding: 0.5rem 0.75rem; margin: 0.4rem 0; border-radius: 6px; white-space: pre-wrap; }
+.messages li.me { background: #dbeafe; margin-left: 20%; }
+.messages li.bot { background: #f1f5f9; margin-right: 20%; }
+.messages li.error { background: #fee2e2; }
+.ask { display: flex; gap: 0.5rem; }
+.ask input { flex: 1; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 1rem; }
+.ask button { margin-top: 0; }

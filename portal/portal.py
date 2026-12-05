@@ -22,7 +22,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from fastapi import FastAPI, Form, Request  # noqa: E402
-from fastapi.responses import RedirectResponse  # noqa: E402
+from fastapi.responses import JSONResponse, RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from fastapi.templating import Jinja2Templates  # noqa: E402
 
@@ -90,6 +90,29 @@ class SessionStore:
 
     def delete(self, sid: str) -> None:
         self._sessions.pop(sid, None)
+
+
+MOCK_SUFFIX = "This is a canned demo answer."
+
+
+def canned_answer(message: str, display_name: str = "") -> str:
+    """Keyword rules, first match wins (card C2.3). No real AI model is called."""
+    m = (message or "").lower()
+    if "summar" in m and "q3" in m:
+        return ("[MOCK] Q3 summary: revenue +4%, three incidents closed, one open risk "
+                "(vendor access review). " + MOCK_SUFFIX)
+    if "who am i" in m:
+        return f"[MOCK] You are signed in as {display_name}. " + MOCK_SUFFIX
+    if "incident" in m:
+        return "[MOCK] Open incidents: 1 (vendor access review). " + MOCK_SUFFIX
+    if "help" in m:
+        return '[MOCK] Try: "summarise Q3 report", "who am I", "list open incidents".'
+    return '[MOCK] I am a demo assistant with canned answers. Try: "summarise Q3 report".'
+
+
+def _display_name(app, user: str) -> str:
+    entry = app.state.users.get(user) or {}
+    return entry.get("display_name") or user.capitalize()
 
 
 def current_user(request: Request) -> str | None:
@@ -161,6 +184,31 @@ def create_app(users_path: str | Path | None = None, backend=None, clock=time.ti
         resp = RedirectResponse("/chat", status_code=303)
         resp.headers[DECISION_HEADER] = "allow"
         resp.set_cookie(COOKIE_NAME, sid, max_age=SESSION_TTL_S, path="/", httponly=True, samesite="strict")
+        return resp
+
+
+    @app.get("/chat")
+    async def chat_page(request: Request):
+        user = current_user(request)
+        if not user:
+            return RedirectResponse("/login", status_code=303)
+        return templates.TemplateResponse(
+            request, "chat.html", {"display_name": _display_name(request.app, user)})
+
+    @app.post("/chat/ask")
+    async def chat_ask(request: Request, message: str = Form("")):
+        user = current_user(request)
+        if not user:
+            return JSONResponse({"error": "not signed in"}, status_code=401)
+        return {"reply": canned_answer(message, _display_name(request.app, user))}
+
+    @app.post("/logout")
+    async def logout(request: Request):
+        sid = request.cookies.get(COOKIE_NAME)
+        if sid:
+            request.app.state.sessions.delete(sid)
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="strict")
         return resp
 
     return app
