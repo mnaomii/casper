@@ -8,6 +8,7 @@ import {initMap} from "./js/map.js";
 import {initDoor} from "./js/door.js";
 import {initCsfStrip} from "./js/csf.js";
 import {initControls} from "./js/controls.js";
+import {initSound} from "./js/sound.js";
 
 const toast = document.querySelector("#toast");
 let toastTimer;
@@ -33,6 +34,7 @@ initCsfStrip();
 connectWs();
 
 initControls(say);
+initSound();
 
 if (new URLSearchParams(location.search).get("dev") === "1") {
   import("./js/devpanel.js").then((m) => m.initDevPanel());
