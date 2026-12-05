@@ -12,12 +12,12 @@ gets ``PER_LINK`` features, the mean over its directions:
 ``mad``          mean over subcarriers of the median absolute deviation over time,
 ``iqr``          mean over subcarriers of the inter-quartile range over time,
 ``corr``         mean correlation over time between neighbouring subcarriers,
-``e_breath``     energy in 0.1-0.5 Hz (someone keeping still), over ``spec_window_s``,
-``e_walk``       energy in 0.5-2.0 Hz (walking), over ``spec_window_s``,
+``e_slow``       energy in 0.1-0.5 Hz (slow body motion: someone keeping still), over ``spec_window_s``,
+``e_fast``       energy in 0.5-2.0 Hz (walking), over ``spec_window_s``,
 ``rate_hz``      packets per second over ``rate_window_s``,
 ``rssi_mean``, ``rssi_std``,
 ``missing``      1 when the link has fewer than ``min_floor`` packets in ``max_window_s`` (features 0),
-``low_rate``     1 when the stream is too slow for the walking band (``e_walk`` is 0).
+``low_rate``     1 when the stream is too slow for the fast band (``e_fast`` is 0).
 
 Windows are rate-aware, like ``CsiLinkTracker._directed_score`` (#374): a fast
 stream uses the last ``window_s``; a slow stream (ext transmitter, 1-7 Hz)
@@ -35,11 +35,11 @@ import math
 
 import numpy as np
 
-PER_LINK = ["score", "mad", "iqr", "corr", "e_breath", "e_walk", "rate_hz", "rssi_mean", "rssi_std",
+PER_LINK = ["score", "mad", "iqr", "corr", "e_slow", "e_fast", "rate_hz", "rssi_mean", "rssi_std",
             "missing", "low_rate"]
 FLAGS = ("missing", "low_rate")
-BREATH_BAND = (0.1, 0.5)
-WALK_BAND = (0.5, 2.0)
+SLOW_BAND = (0.1, 0.5)
+FAST_BAND = (0.5, 2.0)
 _SPEC_MAX_HZ = 10.0       # spectral features resample to at most this rate
 _EPS = 1e-6
 
@@ -172,14 +172,14 @@ class CsiWindowFeatures:
         ts, amps_s = t[spec], amps[spec]
         rate_spec = (len(ts) - 1) / max(float(ts[-1] - ts[0]), _EPS) if len(ts) > 1 else 0.0
         fs = min(rate_spec, _SPEC_MAX_HZ)
-        e_breath = _band_energy(ts, amps_s, BREATH_BAND, fs) if fs >= 2 * BREATH_BAND[1] else 0.0
-        low_rate = fs < 2 * WALK_BAND[1]
-        e_walk = 0.0 if low_rate else _band_energy(ts, amps_s, WALK_BAND, fs)
+        e_slow = _band_energy(ts, amps_s, SLOW_BAND, fs) if fs >= 2 * SLOW_BAND[1] else 0.0
+        low_rate = fs < 2 * FAST_BAND[1]
+        e_fast = 0.0 if low_rate else _band_energy(ts, amps_s, FAST_BAND, fs)
 
         in_rate = t >= now - self.rate_window_s
         rate_hz = float(in_rate.sum()) / self.rate_window_s
         r = rssi[in_rate] if in_rate.any() else rssi[-1:]
-        return [score, mad, iqr, corr, e_breath, e_walk, rate_hz, float(r.mean()), float(r.std()),
+        return [score, mad, iqr, corr, e_slow, e_fast, rate_hz, float(r.mean()), float(r.std()),
                 0.0, 1.0 if low_rate else 0.0]
 
     def vector(self, now: float) -> np.ndarray:
