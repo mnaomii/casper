@@ -36,6 +36,8 @@ test("logSays", () => {
   assert.equal(logSays({type: "usb.removed", host: "DESK-01", data: {}}), "USB removed ? on DESK-01");
   assert.equal(logSays({type: "net.upload_spike", data: {process: "x.exe", remote_ip: "1.2.3.4"}}), "Upload x.exe -> 1.2.3.4");
   assert.equal(logSays({type: "other", title: "T"}), "T");
+  assert.equal(logSays({type: "door.cross", data: {direction: "in"}}), "Door crossing in");
+  assert.equal(logSays({type: "zone.enter", zone: "desk", data: {}}), "Someone entered Desk");
 });
 test("isLogEvent", () => {
   assert.ok(isLogEvent({layer: "digital", type: "x"}) && isLogEvent({layer: "physical", type: "badge.swipe"}));
@@ -63,13 +65,13 @@ test("checkMark", () => {
 });
 test("buildEvidenceMap + bad precedence", () => {
   const m = buildEvidenceMap([{id: "e_al", type: "alert.login_no_body", related: ["e_a"]}, {id: "e_x", type: "auth.attempt", related: ["e_b"]}]);
-  assert.deepEqual(m.get("e_a"), {alertId: "e_al", alertType: "alert.login_no_body"});
+  assert.deepEqual(m.get("e_a"), {alertId: "e_al", alertType: "alert.login_no_body", acked: false});
   assert.equal(m.has("e_b"), false);
   const ev = {id: "e_a", type: "auth.attempt", ts: 1, data: {body_check: {zone: "desk", body: true, sensing: "ok"}}};
   const c = checkMark(ev, m);
   assert.equal(c.kind, "bad");
   assert.equal(c.mark, "✗");
-  assert.equal(c.label, "login_no_body");
+  assert.equal(c.label, "Login, desk empty");
   assert.equal(c.alertId, "e_al");
   assert.equal(checkMark({...ev, id: "e_z", data: {body_check: {zone: "desk", body: true, sensing: "blinded"}}}, m).kind, "warn");
 });
@@ -204,4 +206,18 @@ test("roomAtAlert: the room's side of the evidence", () => {
   assert.equal(roomAtAlert({related: ["missing", "e1"]}, [], byId), "Desk: EMPTY");
   assert.equal(roomAtAlert({related: ["e2"]}, [], byId), "Sensing blinded, can't verify");
   assert.equal(roomAtAlert({related: []}, [], byId), null);
+});
+
+import {verdictLabel} from "../js/logic.js";
+test("verdictLabel: human words, readable fallback", () => {
+  assert.equal(verdictLabel("alert.usb_intrusion"), "USB, nobody badged");
+  assert.equal(verdictLabel("alert.tailgate"), "Tailgate");
+  assert.equal(verdictLabel("alert.new_rule_x"), "New rule x");
+});
+test("acknowledged verdicts are marked", () => {
+  const evs = [{id: "al", type: "alert.tailgate", related: ["sw"]}, {id: "k", type: "response.ack", related: ["al"]}];
+  const c = checkMark({id: "sw", type: "badge.swipe", ts: 0, data: {}}, buildEvidenceMap(evs), evs);
+  assert.equal(c.kind, "bad");
+  assert.equal(c.acked, true);
+  assert.equal(c.label, "Tailgate · acked");
 });

@@ -25,6 +25,9 @@ export function logSays(ev) {
     case "usb.inserted": return `USB inserted ${q(d.drive)} on ${q(ev.host)}`;
     case "usb.removed": return `USB removed ${q(d.drive)} on ${q(ev.host)}`;
     case "net.upload_spike": return `Upload ${q(d.process)} -> ${q(d.remote_ip)}`;
+    case "door.cross": return `Door crossing ${d.direction === "out" ? "out" : "in"}`;
+    case "zone.enter": return `Someone entered ${zoneName(q(ev.zone))}`;
+    case "zone.exit": return `Someone left ${zoneName(q(ev.zone))}`;
     default: return ev.title;
   }
 }
@@ -43,16 +46,27 @@ export function roomSays(ev, events = []) {
   return bc.body === true ? `${zoneName(bc.zone)}: person` : bc.body === false ? `${zoneName(bc.zone)}: EMPTY` : "—";
 }
 export function buildEvidenceMap(events) {
-  const m = new Map();
+  const m = new Map(), acked = ackedIds(events);
   for (const e of events) {
-    if (typeof e.type === "string" && e.type.startsWith("alert.")) for (const id of e.related || []) m.set(id, {alertId: e.id, alertType: e.type});
+    if (typeof e.type === "string" && e.type.startsWith("alert.")) {
+      for (const id of e.related || []) m.set(id, {alertId: e.id, alertType: e.type, acked: acked.has(e.id)});
+    }
   }
   return m;
 }
+// B2.20: short human verdicts instead of rule ids.
+const VERDICT = {tailgate: "Tailgate", ghost: "Entry, no badge", after_hours: "Movement while armed", badge_denied: "Badge denied",
+  linger: "Lingering", usb_intrusion: "USB, nobody badged", login_no_body: "Login, desk empty", unlock_no_body: "Unlock, desk empty",
+  exfiltration: "Exfiltration", bruteforce: "Password guessing", sensing_blinded: "Sensing blinded", node_offline: "Node offline",
+  deauth_flood: "Deauth flood", rogue_ap: "Rogue access point"};
+export const verdictLabel = (type) => {
+  const k = String(type).replace(/^alert\./, "");
+  return VERDICT[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+};
 export function checkMark(ev, evidence = new Map(), events = []) {
   const bc = ev.data?.body_check;
   const bad = evidence.get(ev.id);
-  if (bad) return {kind: "bad", mark: "✗", label: bad.alertType.replace(/^alert\./, ""), ...bad};
+  if (bad) return {kind: "bad", mark: "✗", ...bad, label: verdictLabel(bad.alertType) + (bad.acked ? " · acked" : "")};
   if (bc && bc.sensing !== "ok") return {kind: "warn", mark: "⚠", label: "can't verify"};
   if (bc?.body === true || (ev.type === "badge.swipe" && doorCrossings(ev, events) === 1)) return {kind: "ok", mark: "✓", label: "verified"};
   return {kind: "na", mark: "—", label: ""};
