@@ -1,0 +1,7 @@
+tamper:        {silent_s: 2.0, rate_drop_ratio: 0.2, rssi_drop_db: 15, shield_s: 2.0, restore_s: 5.0}
+badge_vs_body: {badge_window_s: 10, tailgate_window_s: 8, order_grace_s: 2.0, linger_s: 45, after_hours: false, cooldown_s: 15}
+login_vs_body: {lock_on_deny: true, unlock_grace_s: 2.0, cooldown_s: 30}
+exfil:         {min_rate_bps: 2000000, sustain_s: 3, cooldown_s: 60}
+bruteforce:    {max_failures: 5, window_s: 60, block_s: 300}
+radio:         {deauth_threshold: 30, deauth_window_s: 5}
+usb_vs_body:   {lock_on_intrusion: true}
