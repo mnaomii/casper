@@ -4,13 +4,14 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from bvl.core.config import load_yaml
 from bvl.core.engine import ENGINE_ERROR
 from bvl.core.events import make_event
 from bvl.core.preflight import run_preflight
+from bvl.core.report import build_report, render_html, render_md
 from bvl.core.security import report_auth_failure, token_ok
 
 try:
@@ -282,6 +283,15 @@ def build_router(rt) -> APIRouter:
             router.add_api_websocket_route("/ws/sensing", make_sensing_ws(rt.sensing))
         except ImportError:
             log.warning("bvl.sensing.debug_ws missing: /ws/sensing disabled")
+
+    @router.get("/api/report/{alert_id}")  # no token: the dashboard link opens in a new tab, read-only
+    def report(alert_id: str, format: str = "html"):
+        r = build_report(rt, alert_id)
+        if r is None:
+            return JSONResponse({"detail": "alert not found"}, status_code=404)
+        if format == "md":
+            return PlainTextResponse(render_md(r), media_type="text/markdown")
+        return HTMLResponse(render_html(r))
 
     @router.get("/", response_class=HTMLResponse)
     @router.get("/index.html", response_class=HTMLResponse)

@@ -35,7 +35,11 @@ export function initAlertCard(say = () => {}) {
   const ack = el("button", "", "Acknowledge");
   ack.id = "btn-alert-ack";
   ack.type = "button";
-  actions.append(rel, ack);
+  const link = el("a", "", "Incident report");
+  link.id = "alert-report-link";
+  link.target = "_blank";
+  link.rel = "noopener";
+  actions.append(rel, ack, link);
   const head = el("div", "alert-head");
   head.append(sev, time);
   card.replaceChildren(title, head, expl, resp, csf, ev, actions);
@@ -67,6 +71,8 @@ export function initAlertCard(say = () => {}) {
     rel.hidden = !held;
     if (held) rel.textContent = `Release ${a.host}`;
     ack.hidden = !a;
+    link.hidden = !a;
+    if (a) link.href = `/api/report/${encodeURIComponent(a.id)}`;
   };
   rel.onclick = async () => {
     if (!cur?.host || !confirm(`Release ${cur.host}?`)) return;
