@@ -52,6 +52,27 @@ def build_router(rt) -> APIRouter:
         finally:
             rt.bus.unsubscribe_ui(q)
 
+    async def control(request: Request, cmd: str, args: dict | None = None):
+        try:
+            host = (await request.json())["host"]
+            if not isinstance(host, str) or not host:
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            return JSONResponse({"detail": "host required"}, status_code=422)
+        return {"cmd_id": rt.hub.send_command(host, cmd, args, reason="api")}
+
+    @router.post("/api/control/lock", dependencies=[Depends(require_token)])
+    async def control_lock(request: Request):
+        return await control(request, "lock")
+
+    @router.post("/api/control/release", dependencies=[Depends(require_token)])
+    async def control_release(request: Request):
+        return await control(request, "release", {"by": "operator"})
+
+    @router.websocket("/ws/agent")
+    async def ws_agent(ws: WebSocket):
+        await rt.hub.handle_ws(ws)
+
     @router.get("/", response_class=HTMLResponse)
     @router.get("/index.html", response_class=HTMLResponse)
     def index():
