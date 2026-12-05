@@ -2,12 +2,14 @@
 
 Usage (repo root):
     python tools/ml/baseline.py --empty recordings/<empty>.jsonl \\
-        --session <raw.jsonl> <labels.jsonl> [--session ...] \\
+        --session <raw.jsonl> <labels.jsonl> [<own empty.jsonl>] [--session ...] \\
         [--config config/room.yaml] [--out docs/eval-results.md] [--json data/ml/baseline.json] \\
         [--stride-s 0.1] [--settle-s 1.0]
 
 Pure replay like ``tools/eval/evaluate.py`` (A7.2): the empty recording calibrates a fresh ``SensingEngine``,
 then every session is played through it with ``bvl.sensing.synth.drive`` (recorded ``t`` = tick time).
+A session given with its own empty recording (as in ML2, e.g. the simulator's ``sim-NNN.empty.jsonl``) is
+calibrated on that one instead.
 Rows and labels are exactly the ones of ML2 (``tools/ml/build_dataset.py``): one row every ``--stride-s``
 from 1 s after the first line, labels from ``label_states`` / ``label_at`` (settling windows and foil dropped).
 At each row the rule prediction is the engine state at the latest 100 ms tick:
@@ -193,16 +195,29 @@ def _unique_names(paths: list[str]) -> list[str]:
     return names
 
 
-def run(empty_path, sessions: list[tuple[str, str]], config, *, stride_s: float = 0.1, settle_s: float = 1.0,
+def run(empty_path, sessions: list[tuple[str, ...]], config, *, stride_s: float = 0.1, settle_s: float = 1.0,
         date: str | None = None) -> dict:
-    """Calibrate on ``empty_path``, replay and score every ``(raw, labels)`` session; the baseline.json dict."""
+    """Replay and score every ``(raw, labels)`` or ``(raw, labels, own_empty)`` session; the baseline.json dict.
+
+    The engine is calibrated on the session's own empty recording if given, else on ``empty_path``.
+    """
     cfg = load_config(config)
-    names = _unique_names([raw for raw, _ in sessions])
+    names = _unique_names([item[0] for item in sessions])
     scored = []
     with tempfile.TemporaryDirectory(prefix="bvl-ml3-cal-") as tmp:
-        cal = calibrate_offline(empty_path, cfg, Path(tmp) / "calibration.json")
-        for name, (raw, labels) in zip(names, sessions):
-            states = replay_states(raw, cfg, cal)
+        cals: dict[str, Path] = {}
+
+        def calibration_for(path: str) -> Path:
+            if path not in cals:
+                cals[path] = calibrate_offline(path, cfg, Path(tmp) / f"calibration-{len(cals)}.json")
+            return cals[path]
+
+        for name, item in zip(names, sessions):
+            raw, labels = item[0], item[1]
+            own_empty = item[2] if len(item) > 2 and item[2] else None
+            if own_empty is None and not empty_path:
+                raise ValueError(f"no empty recording for {raw}: give --empty or a per-session empty")
+            states = replay_states(raw, cfg, calibration_for(str(own_empty or empty_path)))
             rows = session_rows(states, load_jsonl(labels), row_times(load_raw(raw), stride_s), settle_s)
             scored.append((name, rows))
     return {"date": date or _dt.date.today().isoformat(), "stride_s": stride_s, "settle_s": settle_s,
@@ -220,7 +235,7 @@ def _f1(x: float | None) -> str:
 
 def section_markdown(result: dict, empty_name: str | None = None) -> str:
     md = [SECTION, "",
-          f"Date: {result['date']}. Empty recording: `{empty_name or 'n/a'}`. "
+          f"Date: {result['date']}. Empty recording(s): `{empty_name or 'n/a'}`. "
           f"Sessions: {', '.join(f'`{s}`' for s in result['sessions']) or 'none'}.",
           f"Rows: one every {result['stride_s']} s, {result['settle_s']} s settling after each label change "
           "(same rows as ML2 `tools/ml/build_dataset.py`). Rules: presence = any zone occupied or presumed, "
@@ -268,21 +283,28 @@ def write_section(out_path, section: str) -> Path:
 # ---------------------------------------------------------------------- cli
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Score today's rule engine on labelled sessions (ML3 baseline)")
-    ap.add_argument("--empty", required=True, help="raw recording of the empty room (calibration, >= 30 s)")
-    ap.add_argument("--session", nargs=2, action="append", required=True, metavar=("RAW", "LABELS"))
+    ap.add_argument("--empty", help="raw recording of the empty room (calibration, >= 30 s)")
+    ap.add_argument("--session", nargs="+", action="append", required=True, metavar="RAW LABELS [EMPTY]",
+                    help="a recording and its labels, optionally its own empty recording (as in ML2)")
     ap.add_argument("--config", default=str(ROOT / "config" / "room.yaml"))
     ap.add_argument("--out", default=str(ROOT / "docs" / "eval-results.md"))
     ap.add_argument("--json", default=str(ROOT / "data" / "ml" / "baseline.json"))
     ap.add_argument("--stride-s", type=float, default=0.1)
     ap.add_argument("--settle-s", type=float, default=1.0)
     args = ap.parse_args(argv)
+    for s in args.session:
+        if len(s) not in (2, 3):
+            ap.error(f"--session takes RAW LABELS [EMPTY], got {len(s)} values")
+    if not args.empty and any(len(s) < 3 for s in args.session):
+        ap.error("give --empty, or an own empty recording for every --session")
 
     result = run(args.empty, [tuple(s) for s in args.session], args.config,
                  stride_s=args.stride_s, settle_s=args.settle_s)
     js = Path(args.json)
     js.parent.mkdir(parents=True, exist_ok=True)
     js.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    out = write_section(args.out, section_markdown(result, Path(args.empty).name))
+    empties = sorted({Path(e).name for e in [args.empty] + [s[2] for s in args.session if len(s) > 2] if e})
+    out = write_section(args.out, section_markdown(result, "`, `".join(empties)))
     for dec in DECISIONS:
         r = result[dec]
         print(f"{dec}: n={r['n']} accuracy {_pct(r['accuracy'])} macro-F1 {_f1(r['macro_f1'])}")

@@ -119,6 +119,31 @@ def test_markdown_section_created_then_replaced(cli_run, files):
     assert "`ml-in-100200.jsonl`" not in text2
 
 
+def test_per_session_empty_like_ml2(files, tmp_path):
+    d, empty, s1, _ = files
+    js = tmp_path / "b.json"
+    rc = bl.main(["--session", str(s1[0]), str(s1[1]), str(empty), "--out", str(tmp_path / "r.md"),
+                  "--json", str(js)])
+    assert rc == 0
+    res = json.loads(js.read_text(encoding="utf-8"))
+    assert res["presence"]["n"] == 270 and res["presence"]["accuracy"] > 0.9
+    with pytest.raises(SystemExit):
+        bl.main(["--session", str(s1[0]), str(s1[1]), "--out", str(tmp_path / "r.md"), "--json", str(js)])
+
+
+def test_coexists_with_ml4_models_section(tmp_path):
+    from tools.ml import train
+
+    out = tmp_path / "eval-results.md"
+    train.write_section(out, "## ML models", "## ML models\n\nmodels v1\n")
+    bl.write_section(out, "## ML baseline\n\nbase v1\n")
+    train.write_section(out, "## ML models", "## ML models\n\nmodels v2\n")
+    bl.write_section(out, "## ML baseline\n\nbase v2\n")
+    text = out.read_text(encoding="utf-8")
+    assert text.count("## ML models") == 1 and text.count("## ML baseline") == 1
+    assert "models v2" in text and "base v2" in text and "v1" not in text
+
+
 def test_replace_section_keeps_other_sections():
     sec = "## ML baseline\n\nnew\n"
     text = "# T\n\n## A\n\na\n\n## ML baseline\n\nold\n### Sub\nold too\n\n## B\n\nb\n"
