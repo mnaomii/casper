@@ -654,10 +654,10 @@ Sent at 5 Hz on `/ws/ui` and returned by `GET /api/state`:
 ```yaml
 room: {name: "Demo Lab", side_m: 3.0}
 nodes:
-  0: {name: NW, pos: [0.0, 0.0], door_node: true}            # ESP32-C6 mini
-  1: {name: "NE laptop", pos: [3.0, 0.0], kind: ext}         # ext slot 1
-  2: {name: "SE phone",  pos: [3.0, 3.0], kind: ext}         # ext slot 2 (phone hotspot)
-  3: {name: SW, pos: [0.0, 3.0]}                             # ESP32-CAM
+  0: {name: "C6",     pos: [0.0, 0.0], door_node: true}     # ESP32-C6 mini, NW (name = device, shown by the dashboards)
+  1: {name: "Laptop", pos: [3.0, 0.0], kind: ext}           # ext slot 1, NE
+  2: {name: "Phone",  pos: [3.0, 3.0], kind: ext}           # ext slot 2 (phone hotspot), SE
+  3: {name: "CAM",    pos: [0.0, 3.0]}                      # ESP32-CAM, SW
 links: ["0-1", "2-3", "0-3", "0-2", "1-3"]                   # no 1-2: both ends are transmitters
 door: {link: "0-3", side: "left"}
 zones:
