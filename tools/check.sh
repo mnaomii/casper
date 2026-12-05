@@ -13,6 +13,9 @@ echo "== pytest"
 echo "== pins"
 "$PY" tools/ci/check_pins.py
 
+echo "== contract"
+PYTHONPATH=backend "$PY" tools/ci/check_contract.py
+
 echo "== ruff"
 if ! "$PY" -m ruff --version >/dev/null 2>&1; then
   echo "ruff missing: pip install ruff"
