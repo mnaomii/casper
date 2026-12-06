@@ -3,6 +3,9 @@ const $ = (id) => document.getElementById(id);
 
 export const cardClass = (c) => (c.authorized ? "bt-card bt-auth" : "bt-card bt-denied");
 export const cardNote = (c) => (!c.known ? "not in badges.yaml: denied" : c.authorized ? "authorized" : "known, not authorized");
+// B2.23 demo menu: what the page says after a reset
+export const demoResetText = (b) => `Demo reset: people count ${b.occupancy ?? 0}, `
+  + (b.acknowledged ? `${b.acknowledged} open alert${b.acknowledged === 1 ? "" : "s"} acknowledged` : "no open alerts");
 
 function result(text, ok) {
   const r = $("bt-result");
@@ -47,4 +50,29 @@ async function init() {
   }
 }
 
-if (typeof document !== "undefined") init();
+async function control(button, path, confirmText, done) {
+  if (!window.confirm(confirmText)) return;
+  const out = $("bt-demo-result");
+  button.disabled = true;
+  try {
+    const r = await fetch(`/api/control/${path}`, {method: "POST", headers: {Authorization: `Bearer ${token()}`}});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${r.status}`);
+    out.textContent = `${new Date().toTimeString().slice(0, 8)} ${done(body)}`;
+  } catch (e) {
+    out.textContent = `Error: ${e.message}`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function initDemoMenu() {
+  const rd = $("bt-reset-demo"), rc = $("bt-reset-count");
+  if (rd) rd.onclick = () => control(rd, "reset_demo", "Reset the demo? People count 0 and every open alert acknowledged.", demoResetText);
+  if (rc) rc.onclick = () => control(rc, "reset_count", "Reset the people count to 0?", () => "People count reset to 0");
+}
+
+if (typeof document !== "undefined") {
+  init();
+  initDemoMenu();
+}

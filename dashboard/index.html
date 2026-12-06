@@ -17,6 +17,7 @@
     <button id="tab-setup" type="button" role="tab" aria-controls="panel-setup">Setup</button>
   </nav>
   <a id="link-sensing" href="sensing.html" target="_blank" rel="noopener">Sensing ↗</a>
+  <a id="link-badge-top" href="badge.html" target="_blank" rel="noopener">Badge reader ↗</a>
   <div id="status">
     <span id="nodes-status"></span>
     <span id="agent-status"></span>
@@ -48,6 +49,7 @@
       </section>
       <section id="map-panel" class="card" aria-labelledby="map-heading">
         <h2 id="map-heading">Room</h2>
+        <button type="button" id="btn-export-path" class="chip-filter" title="Download where the motion was in the last 10 minutes: room map with the path, the zones visited and a CSV">Export path (last 10 min)</button>
         <svg id="floor-map" viewBox="0 0 800 600" role="img" aria-label="Room map: zones, sensor links and nodes"></svg>
         <ul id="map-legend" aria-label="Map legend">
           <li><span class="sw sw-motion"></span>Motion, fades over 10 s</li>

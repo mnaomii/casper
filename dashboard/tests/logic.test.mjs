@@ -291,3 +291,10 @@ test("scanCaption", () => {
   assert.equal(scanCaption({peak: null, max_db: 1}), "Wi-Fi obstacle estimate · no change above 3 dB");
   assert.equal(scanCaption({peak: null}, 4), "Wi-Fi obstacle estimate · no change above 4 dB");
 });
+
+test("motionCentre caps a link's weight at z 20", () => {
+  const n = DEFAULT_ROOM.nodes;
+  // without the cap the z 200 link would hold ~92 % of the weight; capped, both weigh the same
+  const c = motionCentre({"0-1": {z: 200}, "2-3": {z: 20}}, n);
+  assert.deepEqual(c.pos, [1.5, 1.5]);
+});
