@@ -181,3 +181,19 @@ def test_end_to_end_from_simulated_recordings(tmp_path):
                                  aug_copies=0)
     out = model.predict(data["X"][0])
     assert out["presence"] is not None and out["zone"] is None
+
+
+def test_session_with_the_only_extra_classes_is_still_scored_when_pretrained():
+    """Held out: the one session with every zone. The others hold one zone only; with pretraining (rehearsal of the
+    simulated rows) the fold is scored, and the real-only variant can only say the single class it saw."""
+    real = make_data(n_sessions=3, per_class=20, seed=3)
+    keep = (real["session_id"] == 0) | np.isin(real["y_zone"], [-1, 1])     # sessions 1, 2: desk only
+    real = {k: (v[keep] if isinstance(v, np.ndarray) and len(v) == len(keep) else v) for k, v in real.items()}
+    sim = make_data(n_sessions=2, per_class=20, seed=4)
+    ev = tr.evaluate_decision("zone", real, sim, seed=0, pre_epochs=10, ft_epochs=5, ft_lr=1e-3, aug_copies=0)
+    res = ev["result"]
+    assert res["skipped_sessions"] == []
+    assert res["ml"]["n"] == int(np.sum(real["y_zone"] >= 0))                # every zone row is scored
+    no_pre = tr.evaluate_decision("zone", real, None, seed=0, pre_epochs=10, ft_epochs=5, ft_lr=1e-3,
+                                  aug_copies=0)["result"]
+    assert no_pre["skipped_sessions"] == [0]

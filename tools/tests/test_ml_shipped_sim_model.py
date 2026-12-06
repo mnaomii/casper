@@ -1,4 +1,4 @@
-"""The SIMULATED sensing model shipped in models/sim/ (wired in config/room.yaml sensing.ml.model).
+"""The SIMULATED sensing model shipped in models/sim/ (the reference next to the real model in models/real/).
 
 It was trained on tools/ml/simulate.py sessions only, so it must never be adopted: with sensing.ml mode "auto"
 it is published next to the rules (state.ml) and never changes a rule decision. These tests fail when the room
@@ -45,9 +45,9 @@ def model() -> SensingModel:
     return m
 
 
-def test_room_yaml_points_at_the_shipped_model():
+def test_room_yaml_keeps_runtime_writes_out_of_models():
     ml = ml_config(_cfg().get("sensing"))
-    assert ml["model"] == SHIPPED_REL
+    assert str(ml["model"]).startswith("models/")         # a tracked model: the real one, this one as reference
     assert ml["mode"] in ("shadow", "auto")
     assert not str(ml["baseline"]).startswith("models/"), "runtime writes (live empty baseline) belong in data/"
     assert not str(_cfg()["ml_intruder"].get("anomaly_baseline", "")).startswith("models/")
