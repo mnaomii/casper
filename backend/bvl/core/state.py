@@ -124,4 +124,6 @@ class RoomState:
             snap["ml"] = self._frag["ml"]       # ML5: present only when sensing.ml is shadow / auto
         if self.ml_intruder is not None:
             snap["ml_intruder"] = self.ml_intruder
+        if not sim and "track" in self._frag:
+            snap["track"] = self._frag["track"]   # A1.16: smoothed dot {"pos", "spread"} or None (no motion)
         return snap

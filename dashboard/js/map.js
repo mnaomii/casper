@@ -140,7 +140,9 @@ function draw(cfg) {
     ln.style.strokeWidth = 2 + Math.min(v?.z ?? 0, 10) * 0.8;
   }
   const side = cfg.room?.side_m || 3;
-  const c = SHOW_ESTIMATE && (st.sensing === "ok" || st.sensing === "replay") ? motionCentre(st.links, cfg.nodes) : null;
+  // A1.16: the backend's smoothed dot (state.track, also what the path export records); older backends: compute it here
+  const live = st.sensing === "ok" || st.sensing === "replay";
+  const c = SHOW_ESTIMATE && live ? ("track" in st ? st.track : motionCentre(st.links, cfg.nodes)) : null;
   const est = $("#motion-est");
   est.setAttribute("display", c ? "inline" : "none");
   if (c) {
@@ -179,12 +181,33 @@ function drawFocus(cfg) {
   if (svg.getAttribute("aria-label") !== label) svg.setAttribute("aria-label", label);
 }
 
+// A1.16: download the path of the last N minutes (standalone HTML: map, zones visited, CSV inside)
+export async function exportPath(minutes = 10) {
+  const btn = $("#btn-export-path");
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(`/api/track/export?minutes=${minutes}`, {headers: {Authorization: `Bearer ${store.token}`}});
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const name = (r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "path.html";
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(await r.blob()), download: name});
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (err) {
+    if (btn) btn.title = `Export failed: ${err.message}`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 export async function initMap() {
   let cfg = DEFAULT_ROOM;
   try { cfg = await api("/api/config/room"); } catch { /* 404 or offline: use defaults */ }
   if (!cfg?.zones || !cfg?.nodes || !cfg?.links) cfg = DEFAULT_ROOM;
   build($("#floor-map"), cfg);
   $("#legend-est").hidden = !SHOW_ESTIMATE;
+  $("#btn-export-path")?.addEventListener("click", () => exportPath(10));
   onState(() => draw(cfg));
   onShownAlert((a) => { shown = a; drawFocus(cfg); });
   draw(cfg);

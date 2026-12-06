@@ -285,3 +285,9 @@ test("insidePolygon: inside, outside, on an edge", () => {
   assert.equal(insidePolygon([0.2, 0.2], diamond), false);
   assert.equal(insidePolygon([0.75, 0.75], diamond), true);   // on the C6-laptop edge
 });
+test("motionCentre caps a link's weight at z 20", () => {
+  const n = DEFAULT_ROOM.nodes;
+  // without the cap the z 200 link would hold ~92 % of the weight; capped, both weigh the same
+  const c = motionCentre({"0-1": {z: 200}, "2-3": {z: 20}}, n);
+  assert.deepEqual(c.pos, [1.5, 1.5]);
+});

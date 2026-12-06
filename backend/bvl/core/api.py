@@ -1,6 +1,7 @@
 """REST + WebSocket routes (contract §12): part a, B1.6 agent control, part b."""
 import asyncio
 import logging
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -14,7 +15,8 @@ from bvl.core.events import make_event
 from bvl.core.recorder import verify_file
 from bvl.core.preflight import run_preflight
 from bvl.core.sim import SCENARIOS, run_scenario, scenario_duration
-from bvl.core.report import build_report, render_html, render_md
+from bvl.core import track_report
+from bvl.core.report import CSS as REPORT_CSS, FOOTER as REPORT_FOOTER, build_report, render_csv, render_html, render_md
 from bvl.core.security import report_auth_failure, token_ok
 from bvl.csf_coverage import as_coverage_dict
 
@@ -225,6 +227,30 @@ def build_router(rt) -> APIRouter:
             rt.state.reset_sim()
         return rt.state.snapshot()
 
+    @router.post("/api/control/reset_demo", dependencies=[Depends(require_token)])
+    async def reset_demo():
+        # B2.23 demo menu (badge page): back to a clean demo without touching the audit chain. People count 0
+        # and no presumed body, every open alert acknowledged (response.ack, nothing deleted), last badge and
+        # the ML9 advisor's memory cleared, and one marker event in the timeline. Arm state and calibration stay.
+        if hasattr(rt.sensing, "reset_count"):
+            rt.sensing.reset_count()
+        if rt.state.mode == "sim":
+            rt.state.reset_sim()
+        events = rt.bus.since(0, 10**6)
+        acked = {i for e in events if e["type"] == "response.ack" for i in (e.get("related") or [])}
+        open_ids = [e["id"] for e in events if e["type"].startswith("alert.") and e["id"] not in acked]
+        if open_ids:
+            rt.emit({"type": "response.ack", "source": "demo",
+                     "title": f"Acknowledged by demo reset ({len(open_ids)} alert{'s' if len(open_ids) != 1 else ''})",
+                     "related": open_ids})
+        rt.state.last_badge = None
+        reset = getattr(rt.intruder, "reset", None)
+        if callable(reset):
+            reset()
+        rt.emit({"type": "response.demo_reset", "source": "demo", "title": "Demo reset",
+                 "data": {"acknowledged": len(open_ids)}})
+        return {"ok": True, "acknowledged": len(open_ids), "occupancy": rt.state.occupancy}
+
     @router.post("/api/control/channel", dependencies=[Depends(require_token)])
     async def control_channel(request: Request):
         body = await parse(request, ChannelReq)
@@ -356,7 +382,29 @@ def build_router(rt) -> APIRouter:
             return JSONResponse({"detail": "alert not found"}, status_code=404)
         if format == "md":
             return PlainTextResponse(render_md(r), media_type="text/markdown")
+        if format == "csv":   # A1.16: the path of this incident
+            text = render_csv(r)
+            if text is None:
+                return JSONResponse({"detail": "no path recorded"}, status_code=404)
+            return PlainTextResponse(text, media_type="text/csv",
+                                     headers={"Content-Disposition": f'attachment; filename="path-{alert_id}.csv"'})
         return HTMLResponse(render_html(r))
+
+    @router.get("/api/track/export", dependencies=[Depends(require_token)])
+    def track_export(minutes: int = 10, format: str = "html"):
+        # A1.16: where the motion was in the last N minutes (no alert needed): standalone HTML file or CSV
+        minutes = max(1, min(int(minutes), 120))
+        now = rt.clock()
+        t = track_report.build_track(rt, now - minutes * 60, now)
+        if t is None:
+            return JSONResponse({"detail": "no sensing: no path"}, status_code=404)
+        stamp = time.strftime("%Y%m%d-%H%M", time.localtime(now))
+        if format == "csv":
+            return PlainTextResponse(track_report.render_csv(t), media_type="text/csv",
+                                     headers={"Content-Disposition": f'attachment; filename="path-{stamp}.csv"'})
+        title = f"Path, last {minutes} min (until {time.strftime('%H:%M:%S', time.localtime(now))})"
+        page = track_report.render_page(t, title, REPORT_CSS, REPORT_FOOTER)
+        return HTMLResponse(page, headers={"Content-Disposition": f'attachment; filename="path-{stamp}.html"'})
 
     def with_token(name: str) -> str:
         html = (rt.root / "dashboard" / name).read_text(encoding="utf-8")

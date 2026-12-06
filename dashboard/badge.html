@@ -23,6 +23,19 @@
   #bt-result.bt-fail { color: #ff5a5f; }
   label { display: block; margin-top: 24px; color: #8b919a; font-size: 13px; }
   input { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #262a30; background: #1a1d21; color: inherit; width: 100%; box-sizing: border-box; }
+  /* B2.23 demo menu: kept apart from the cards so nobody resets by mistake */
+  #bt-demo { margin-top: 32px; border: 1px solid #262a30; border-radius: 12px; background: #121417; }
+  #bt-demo summary { cursor: pointer; padding: 12px 16px; font-weight: 600; color: #c9ced6; list-style: none; }
+  #bt-demo summary::-webkit-details-marker { display: none; }
+  #bt-demo summary::before { content: "B8"; display: inline-block; width: 1.2em; color: #8b919a; }
+  #bt-demo[open] summary::before { content: "BE"; }
+  .bt-demo-body { display: grid; gap: 10px; padding: 0 16px 16px; }
+  .bt-demo-btn { font: inherit; font-weight: 600; padding: 12px 14px; border-radius: 10px; border: 1px solid #3a3f47;
+    background: #1a1d21; color: inherit; cursor: pointer; text-align: left; }
+  .bt-demo-btn small { display: block; font-weight: 400; font-size: 13px; color: #8b919a; }
+  .bt-demo-btn.bt-danger { border-color: #6b3a3c; }
+  .bt-demo-btn:disabled { opacity: .5; cursor: progress; }
+  #bt-demo-result { min-height: 22px; font-size: 14px; color: #8b919a; }
 </style>
 </head>
 <body>
@@ -30,6 +43,16 @@
 <p>Software stand-in for the RC522 at the door. Tap a card, then walk through the door.</p>
 <div id="bt-cards"></div>
 <div id="bt-result"></div>
+<details id="bt-demo">
+  <summary>Demo controls</summary>
+  <div class="bt-demo-body">
+    <button type="button" id="bt-reset-demo" class="bt-demo-btn bt-danger">Reset demo
+      <small>People count 0, every open alert acknowledged, last badge forgotten. Nothing is deleted from the audit log.</small></button>
+    <button type="button" id="bt-reset-count" class="bt-demo-btn">Reset people count
+      <small>Only the count (and the presumed still person) back to 0.</small></button>
+    <div id="bt-demo-result" role="status"></div>
+  </div>
+</details>
 <label id="bt-token-row" hidden>Token (BVL_TOKEN): <input type="password" id="bt-token" autocomplete="off"></label>
 <script type="module" src="js/badge.js"></script>
 </body>
