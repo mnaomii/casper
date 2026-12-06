@@ -225,6 +225,30 @@ def build_router(rt) -> APIRouter:
             rt.state.reset_sim()
         return rt.state.snapshot()
 
+    @router.post("/api/control/reset_demo", dependencies=[Depends(require_token)])
+    async def reset_demo():
+        # B2.23 demo menu (badge page): back to a clean demo without touching the audit chain. People count 0
+        # and no presumed body, every open alert acknowledged (response.ack, nothing deleted), last badge and
+        # the ML9 advisor's memory cleared, and one marker event in the timeline. Arm state and calibration stay.
+        if hasattr(rt.sensing, "reset_count"):
+            rt.sensing.reset_count()
+        if rt.state.mode == "sim":
+            rt.state.reset_sim()
+        events = rt.bus.since(0, 10**6)
+        acked = {i for e in events if e["type"] == "response.ack" for i in (e.get("related") or [])}
+        open_ids = [e["id"] for e in events if e["type"].startswith("alert.") and e["id"] not in acked]
+        if open_ids:
+            rt.emit({"type": "response.ack", "source": "demo",
+                     "title": f"Acknowledged by demo reset ({len(open_ids)} alert{'s' if len(open_ids) != 1 else ''})",
+                     "related": open_ids})
+        rt.state.last_badge = None
+        reset = getattr(rt.intruder, "reset", None)
+        if callable(reset):
+            reset()
+        rt.emit({"type": "response.demo_reset", "source": "demo", "title": "Demo reset",
+                 "data": {"acknowledged": len(open_ids)}})
+        return {"ok": True, "acknowledged": len(open_ids), "occupancy": rt.state.occupancy}
+
     @router.post("/api/control/channel", dependencies=[Depends(require_token)])
     async def control_channel(request: Request):
         body = await parse(request, ChannelReq)
