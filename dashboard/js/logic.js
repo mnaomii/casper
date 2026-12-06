@@ -118,6 +118,29 @@ export function insidePolygon([x, y], poly, eps = 1e-9) {
   }
   return inside || onEdge;
 }
+// a zone cut down to the covered part (Sutherland-Hodgman against the convex hull), so its fill and its alert
+// outline stop at the hull edge instead of running into a dead corner. No hull (fewer than 3 nodes): unchanged.
+export function clipToHull(poly, hull, eps = 1e-9) {
+  const pts = poly.map((p) => [Number(p[0]), Number(p[1])]);
+  if (hull.length < 3) return pts;
+  const area = hull.reduce((a, p, i) => { const q = hull[(i + 1) % hull.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0);
+  const sign = area >= 0 ? 1 : -1;
+  let out = pts;
+  for (let i = 0; i < hull.length && out.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    const side = (p) => sign * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    const cut = (p, q) => { const t = side(p) / (side(p) - side(q)); return [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]; };
+    const input = out;
+    out = [];
+    for (let j = 0; j < input.length; j++) {
+      const p = input[j], q = input[(j + 1) % input.length], pin = side(p) >= -eps, qin = side(q) >= -eps;
+      if (pin) out.push(p);
+      if (pin !== qin) out.push(cut(p, q));
+    }
+  }
+  // drop repeated points left where a zone vertex sits on the hull edge
+  return out.filter((p, i) => { const q = out[(i + 1) % out.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9; });
+}
 // room corners the hull does not reach, each with a label spot a third of the way to the room centre
 export function deadCorners(hull, sideM) {
   if (hull.length < 3) return [];

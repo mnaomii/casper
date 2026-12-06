@@ -1,6 +1,6 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, coverageHull, deadCorners, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
+import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, coverageHull, clipToHull, deadCorners, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
   proofLines, verdictLabel} from "./logic.js";
 import {onShownAlert} from "./alertcard.js";
 
@@ -42,10 +42,8 @@ function build(svg, cfg) {
   const dead = deadCorners(hull, side);
   const deadHatch = s("pattern", {id: "dead-hatch", width: 10, height: 10, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-45)"});
   deadHatch.append(s("rect", {width: 10, height: 10, fill: "#0d0e10"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 10, stroke: "#2a2e34", "stroke-width": 3}));
-  const clip = s("clipPath", {id: "coverage-clip"});
-  clip.append(s("polygon", {points: polygonPoints(hull, side)}));
   svg.append(s("defs", {}), s("rect", {class: "room-bg", x: 80, y: 80, width: 300, height: 300, rx: 10}));
-  svg.firstChild.append(hatch, deadHatch, clip);
+  svg.firstChild.append(hatch, deadHatch);
   if (dead.length) {
     svg.append(s("rect", {class: "dead-area", x: 80, y: 80, width: 300, height: 300, rx: 10}),
       s("polygon", {class: "coverage-area", points: polygonPoints(hull, side)}));
@@ -62,8 +60,8 @@ function build(svg, cfg) {
   const labels = [];
   for (const [id, z] of Object.entries(cfg.zones)) {
     const pts = z.polygon.map((p) => toPx(p, side));
-    svg.append(s("polygon", {id: `zone-${id}`, points: polygonPoints(z.polygon, side), "data-fill": "empty",
-                             ...(dead.length ? {"clip-path": "url(#coverage-clip)"} : {})}));
+    // cut to the covered part, so the fill and an alert's outline both stop at the hull edge
+    svg.append(s("polygon", {id: `zone-${id}`, points: polygonPoints(clipToHull(z.polygon, hull), side), "data-fill": "empty"}));
     let cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
     if (dead.length) {   // inside the covered part, clear of the nodes on the walls
       cx += (centre[0] - cx) * 0.4;
@@ -169,7 +167,8 @@ function drawFocus(cfg) {
   door.dataset.alert = a && viaDoor ? a.severity : "";
   focus.setAttribute("display", z ? "inline" : "none");
   if (z) {
-    focus.setAttribute("points", polygonPoints(z.polygon, cfg.room?.side_m || 3));
+    const hull = coverageHull(Object.values(cfg.nodes).map((n) => n.pos));   // B2.24b: not into a dead corner
+    focus.setAttribute("points", polygonPoints(clipToHull(z.polygon, hull), cfg.room?.side_m || 3));
     focus.dataset.sev = a.severity;
   }
   proof.setAttribute("display", a ? "inline" : "none");

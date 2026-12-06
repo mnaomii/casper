@@ -291,3 +291,17 @@ test("motionCentre caps a link's weight at z 20", () => {
   const c = motionCentre({"0-1": {z: 200}, "2-3": {z: 20}}, n);
   assert.deepEqual(c.pos, [1.5, 1.5]);
 });
+// B2.24b: zones and the alert outline stop at the coverage hull
+import {clipToHull} from "../js/logic.js";
+test("clipToHull: the diamond's door triangle loses its two dead corners", () => {
+  const diamond = coverageHull([[0, 1.5], [1.5, 0], [1.5, 3], [3, 1.5]]);
+  const door = clipToHull([[0, 0], [3, 0], [1.5, 1.5]], diamond);
+  for (const p of door) assert.ok(insidePolygon(p, diamond), `${p} inside the diamond`);
+  const area = (poly) => Math.abs(poly.reduce((a, p, i) => { const q = poly[(i + 1) % poly.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  assert.ok(Math.abs(area(door) - 1.125) < 1e-9);       // a quarter of the diamond (4.5 m2), not 2.25
+});
+test("clipToHull: square layout and a hull-less room leave the zone as it is", () => {
+  const tri = [[0, 0], [3, 0], [1.5, 1.5]];
+  assert.deepEqual(clipToHull(tri, coverageHull([[0, 0], [3, 0], [3, 3], [0, 3]])), tri);
+  assert.deepEqual(clipToHull(tri, [[0, 0], [3, 3]]), tri);
+});
