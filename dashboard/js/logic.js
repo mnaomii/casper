@@ -89,6 +89,42 @@ export const DEFAULT_ROOM = {
     rack: {label: "Server rack", polygon: [[0, 3], [3, 3], [1.5, 1.5]], restricted: true},
   },
 };
+// B2.24 coverage: the area the links can see is the convex hull of the nodes (every link joins two nodes).
+// In the square layout that is the whole room; in the diamond the four corner triangles are outside it.
+export function coverageHull(points) {
+  const pts = [...new Map(points.map((p) => [`${p[0]},${p[1]}`, [Number(p[0]), Number(p[1])]])).values()]
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const h = [];
+    for (const p of list) {
+      while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 1e-9) h.pop();
+      h.push(p);
+    }
+    h.pop();
+    return h;
+  };
+  return [...half(pts), ...half([...pts].reverse())];
+}
+export function insidePolygon([x, y], poly, eps = 1e-9) {
+  let inside = false, onEdge = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    const crossp = (xj - xi) * (y - yi) - (yj - yi) * (x - xi);
+    if (Math.abs(crossp) < eps && Math.min(xi, xj) - eps <= x && x <= Math.max(xi, xj) + eps
+        && Math.min(yi, yj) - eps <= y && y <= Math.max(yi, yj) + eps) onEdge = true;
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside || onEdge;
+}
+// room corners the hull does not reach, each with a label spot a third of the way to the room centre
+export function deadCorners(hull, sideM) {
+  if (hull.length < 3) return [];
+  const c = sideM / 2;
+  return [[0, 0], [sideM, 0], [sideM, sideM], [0, sideM]].filter((p) => !insidePolygon(p, hull))
+    .map((p) => ({corner: p, label: [p[0] + (c - p[0]) * 0.3, p[1] + (c - p[1]) * 0.3]}));
+}
 export const toPx = ([x, y], sideM) => { const s = 300 / sideM; return [80 + x * s, 80 + y * s]; };
 // A1.15: where the door marker, its label and the IN/OUT arrow go, from room.yaml `door.side`
 // ("left" = the square layout, "top" = the diamond layout with the phone in front of the door; also
