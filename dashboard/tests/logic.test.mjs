@@ -266,3 +266,22 @@ test("doorMarker top for the diamond layout", () => {
   assert.deepEqual([d.arrow.x, d.arrow.y], [230, 80]);
 });
 test("doorMarker unknown side falls back to left", () => assert.equal(doorMarker(undefined, 3).side, "left"));
+
+// B2.24 coverage hull and dead corners
+import {coverageHull, insidePolygon, deadCorners} from "../js/logic.js";
+test("coverageHull: square layout covers the room, diamond leaves four corners", () => {
+  const square = coverageHull([[0, 0], [3, 0], [3, 3], [0, 3]]);
+  assert.equal(square.length, 4);
+  assert.deepEqual(deadCorners(square, 3), []);
+  const diamond = coverageHull([[0, 1.5], [1.5, 0], [1.5, 3], [3, 1.5]]);
+  assert.equal(diamond.length, 4);
+  const dead = deadCorners(diamond, 3);
+  assert.deepEqual(dead.map((d) => d.corner), [[0, 0], [3, 0], [3, 3], [0, 3]]);
+  assert.ok(Math.abs(dead[0].label[0] - 0.45) < 1e-9 && Math.abs(dead[0].label[1] - 0.45) < 1e-9);
+});
+test("insidePolygon: inside, outside, on an edge", () => {
+  const diamond = [[0, 1.5], [1.5, 0], [3, 1.5], [1.5, 3]];
+  assert.equal(insidePolygon([1.5, 1.5], diamond), true);
+  assert.equal(insidePolygon([0.2, 0.2], diamond), false);
+  assert.equal(insidePolygon([0.75, 0.75], diamond), true);   // on the C6-laptop edge
+});
