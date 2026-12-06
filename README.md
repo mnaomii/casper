@@ -4,9 +4,9 @@
 
 Knows who is in the room from Wi-Fi alone: presence, door crossings and a head count, with no cameras.
 
-![Casper dashboard in sim mode: a tailgating alert, one badge swipe but two people through the door](docs/img/dashboard.png)
+![Casper dashboard in sim mode with the alarm armed: a tailgating alert, one badge swipe but two people through the door](docs/img/dashboard.png)
 
-The screenshot is a sim run on the older square layout and still shows a few panels from an earlier version of the project.
+The screenshot is a sim run on the diamond layout with the alarm armed. That is why a second alert, "Movement while alarm armed", shows up next to the tailgate.
 
 ## What it does
 
