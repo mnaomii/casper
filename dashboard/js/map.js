@@ -1,6 +1,6 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
+import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, coverageHull, clipToHull, deadCorners, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
   proofLines, verdictLabel, heatRects, spotClass, scanBanner, scanCaption} from "./logic.js";
 import {onShownAlert} from "./alertcard.js";
 
@@ -16,19 +16,57 @@ function s(tag, attrs = {}, text) {
   return e;
 }
 
+// B2.24: a small glyph per device inside its node circle (drawn, not emoji): laptop, phone or ESP32 board
+function nodeIcon(nd) {
+  const g = s("g", {class: "node-icon"});
+  const name = String(nd.name || "").toLowerCase();
+  if (nd.kind === "ext" && /phone/.test(name)) {
+    g.append(s("rect", {x: -4.5, y: -8, width: 9, height: 16, rx: 2}), s("path", {d: "M-1.5 5 H1.5"}));
+  } else if (nd.kind === "ext") {
+    g.append(s("rect", {x: -7, y: -6, width: 14, height: 9, rx: 1}), s("path", {d: "M-9.5 4.5 H9.5 L7.5 7 H-7.5 Z"}));
+  } else {
+    g.append(s("rect", {x: -5.5, y: -5.5, width: 11, height: 11, rx: 1.5}),
+      s("path", {d: "M-3 -8.5 V-5.5 M0 -8.5 V-5.5 M3 -8.5 V-5.5 M-3 5.5 V8.5 M0 5.5 V8.5 M3 5.5 V8.5"}));
+  }
+  return g;
+}
+
 function build(svg, cfg) {
   const side = cfg.room?.side_m || 3;
   svg.setAttribute("viewBox", "0 0 460 480"); // the bottom band holds the shown alert's proof caption
   svg.replaceChildren();
   const hatch = s("pattern", {id: "hatch", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"});
   hatch.append(s("rect", {width: 8, height: 8, fill: "rgba(230,232,235,.06)"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 8, stroke: "#8b919a", "stroke-width": 2}));
-  svg.append(s("defs", {}), s("rect", {x: 80, y: 80, width: 300, height: 300, fill: "none", stroke: "#3a3f47"}));
-  svg.firstChild.append(hatch);
+  // B2.24 coverage: what the links can see is the hull of the nodes; outside it (diamond corners) nothing is read
+  const hull = coverageHull(Object.values(cfg.nodes).map((n) => n.pos));
+  const dead = deadCorners(hull, side);
+  const deadHatch = s("pattern", {id: "dead-hatch", width: 10, height: 10, patternUnits: "userSpaceOnUse", patternTransform: "rotate(-45)"});
+  deadHatch.append(s("rect", {width: 10, height: 10, fill: "#0d0e10"}), s("line", {x1: 0, y1: 0, x2: 0, y2: 10, stroke: "#2a2e34", "stroke-width": 3}));
+  svg.append(s("defs", {}), s("rect", {class: "room-bg", x: 80, y: 80, width: 300, height: 300, rx: 10}));
+  svg.firstChild.append(hatch, deadHatch);
+  if (dead.length) {
+    svg.append(s("rect", {class: "dead-area", x: 80, y: 80, width: 300, height: 300, rx: 10}),
+      s("polygon", {class: "coverage-area", points: polygonPoints(hull, side)}));
+    for (const d of dead) {
+      const [x, y] = toPx(d.label, side);
+      const t = s("text", {class: "dead-label", x, y});
+      t.append(s("tspan", {x, dy: "-0.2em"}), s("tspan", {x, dy: "1.2em"}));
+      t.firstChild.textContent = "no";
+      t.lastChild.textContent = "coverage";
+      svg.append(t);
+    }
+  }
+  const centre = toPx([side / 2, side / 2], side);
   const labels = [];
   for (const [id, z] of Object.entries(cfg.zones)) {
     const pts = z.polygon.map((p) => toPx(p, side));
-    svg.append(s("polygon", {id: `zone-${id}`, points: polygonPoints(z.polygon, side), "data-fill": "empty"}));
-    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    // cut to the covered part, so the fill and an alert's outline both stop at the hull edge
+    svg.append(s("polygon", {id: `zone-${id}`, points: polygonPoints(clipToHull(z.polygon, hull), side), "data-fill": "empty"}));
+    let cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    if (dead.length) {   // inside the covered part, clear of the nodes on the walls
+      cx += (centre[0] - cx) * 0.4;
+      cy += (centre[1] - cy) * 0.4;
+    }
     labels.push(s("text", {id: `zone-label-${id}`, class: "zone-label", x: cx, y: cy}, z.label || id));
     if (id === "desk") {
       const g = s("g", {id: "laptop-desk01", transform: `translate(${cx},${cy - 30})`, "data-agent": "disconnected"});
@@ -72,11 +110,17 @@ function build(svg, cfg) {
     s("text", {class: "door-label", x: dm.label.x, y: dm.label.y, "text-anchor": dm.label.anchor}, "DOOR"));
   for (const [n, nd] of Object.entries(cfg.nodes)) {
     const [x, y] = toPx(nd.pos, side);
-    svg.append(s("circle", {id: `node-${n}`, cx: x, cy: y, r: 14, "data-status": "unknown"}),
-      s("text", {class: "node-label", x, y: y + 5, "text-anchor": "middle"}, n));
-    // ext transmitters (phone, laptop) get their room.yaml name outside the room edge
-    if (nd.kind === "ext") svg.append(s("text", {class: "node-name", x, y: nd.pos[1] < side / 2 ? y - 22 : y + 32, "text-anchor": "middle"}, nd.name || n));
+    const icon = nodeIcon(nd);
+    icon.setAttribute("transform", `translate(${x},${y})`);
+    svg.append(s("circle", {id: `node-${n}`, cx: x, cy: y, r: 16, "data-status": "unknown"}), icon);
+    // every node's room.yaml name, outside the room, on the side away from the centre
+    const dx = x - centre[0], dy = y - centre[1], len = Math.hypot(dx, dy) || 1;
+    const side_ = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "end" : "start") : "middle";
+    const nx = x + (dx / len) * 26, ny = y + (dy / len) * 26 + (side_ === "middle" ? (dy < 0 ? 0 : 10) : 4);
+    svg.append(s("text", {class: "node-name", x: nx, y: ny, "text-anchor": side_}, nd.name || n));
   }
+  const legendDead = $("#legend-dead");
+  if (legendDead) legendDead.hidden = !dead.length;
 }
 
 function draw(cfg) {
@@ -165,7 +209,8 @@ function drawFocus(cfg) {
   door.dataset.alert = a && viaDoor ? a.severity : "";
   focus.setAttribute("display", z ? "inline" : "none");
   if (z) {
-    focus.setAttribute("points", polygonPoints(z.polygon, cfg.room?.side_m || 3));
+    const hull = coverageHull(Object.values(cfg.nodes).map((n) => n.pos));   // B2.24b: not into a dead corner
+    focus.setAttribute("points", polygonPoints(clipToHull(z.polygon, hull), cfg.room?.side_m || 3));
     focus.dataset.sev = a.severity;
   }
   proof.setAttribute("display", a ? "inline" : "none");

@@ -187,10 +187,18 @@ main{padding:16px;min-width:0}
 .sw-alert{background:linear-gradient(90deg,var(--high) 50%,var(--crit) 50%);border:0}
 .sw-link{height:4px;border:0;border-radius:2px;background:var(--muted)}
 .sw-est{border-radius:50%;background:var(--text);box-shadow:0 0 0 3px rgba(139,145,154,.35);border:0}
+.sw-dead{background:repeating-linear-gradient(-45deg,#2a2e34 0 3px,#0d0e10 3px 7px);border-color:#2a2e34}
+/* B2.24 coverage: the covered diamond on a dark hatched room, labelled dead corners, device glyphs */
+#floor-map .room-bg{fill:#101215;stroke:#3a3f47;stroke-width:1.5}
+#floor-map .dead-area{fill:url(#dead-hatch);stroke:none}
+#floor-map polygon.coverage-area{fill:#15181c;fill-opacity:1;stroke:#4a505a;stroke-width:1.5;stroke-dasharray:6 5;stroke-linejoin:round}
+#floor-map .dead-label{fill:#5b616b;font-size:11px;font-style:italic;letter-spacing:.06em;text-anchor:middle;pointer-events:none}
+#floor-map .node-icon{fill:none;stroke:#0b0c0e;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#floor-map line[data-state=hot]{filter:drop-shadow(0 0 3px rgba(230,232,235,.55))}
 .zone-label{fill:var(--text);font-size:15px;text-anchor:middle;pointer-events:none}
 .door-label{fill:var(--text);font-size:14px;font-weight:700}
 .node-label{fill:var(--bg);font-size:14px;font-weight:700}
-.node-name{fill:var(--muted);font-size:12px}
+.node-name{fill:var(--muted);font-size:12px;font-weight:600;letter-spacing:.02em}
 .iso-label{fill:var(--high);font-size:14px;font-weight:700}
 .laptop-shape{fill:var(--raised);stroke:var(--muted);stroke-width:1.5}
 #laptop-desk01[data-agent=locked] .laptop-shape{stroke:var(--med)}
