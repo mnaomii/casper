@@ -78,7 +78,9 @@ scan:
   ellipse_m: 0.15   # excess path length of a line's ellipse (Wilson & Patwari lambda)
   alpha: 1.0        # Tikhonov regularisation
   min_db: 3.0       # largest line change below this = nothing there; the image is blank
-objects: []         # real positions, drawn by the dashboard as dashed outlines. Example:
+objects:            # real positions, drawn as dashed outlines (installer-measured ground truth)
+  - name: "Bed"
+    polygon: [[0.0, 1.0], [0.9, 1.0], [0.9, 3.0], [0.0, 3.0]]   # single bed against the C6 wall, entrance end
 #  - name: "Metal cabinet"
 #    polygon: [[0.3, 0.3], [0.9, 0.3], [0.9, 0.8], [0.3, 0.8]]
 # ML9 intruder score (#383, owner D): advisory only, never raises alert.*. Contract §15.
