@@ -150,18 +150,26 @@ def evaluate_decision(decision: str, real: dict, sim: dict | None, *, seed: int,
         res.update({"ml": _scores([], [], n_classes), "real_only": _scores([], [], n_classes),
                     "note": "needs at least 2 real sessions and 2 classes"})
         return {"result": res, "base": base, "rehearsal": rehearsal}
-    pred_ml, pred_ro, truth = [], [], []
+    pred_ml, pred_ro, truth, skipped = [], [], [], []
     for s in sessions:
         tr, te = sid != s, sid == s
-        if len(np.unique(y[tr])) < 2:
+        if not np.any(tr) or (len(np.unique(y[tr])) < 2 and base is None):
+            # nothing to learn the other classes from: this session is not scored (listed in the report)
+            skipped.append(s)
             continue
         ml = finetune(base, X[tr], y[tr], names=names, seed=seed + s, epochs=ft_epochs, lr=ft_lr,
                       aug_copies=aug_copies, rehearsal=rehearsal)
-        ro = finetune(None, X[tr], y[tr], names=names, seed=seed + s, epochs=ft_epochs * 2, lr=1e-3,
-                      aug_copies=aug_copies, rehearsal=None)
+        if len(np.unique(y[tr])) < 2:
+            # the other real sessions hold one class only (e.g. the only session with several zones is held out):
+            # the pretrained model still knows every class through rehearsal, a real-only model can only say this one
+            pred_ro.append(np.full(int(np.sum(te)), y[tr][0]))
+        else:
+            ro = finetune(None, X[tr], y[tr], names=names, seed=seed + s, epochs=ft_epochs * 2, lr=1e-3,
+                          aug_copies=aug_copies, rehearsal=None)
+            pred_ro.append(ro.predict(squash(X[te])))
         pred_ml.append(ml.predict(squash(X[te])))
-        pred_ro.append(ro.predict(squash(X[te])))
         truth.append(y[te])
+    res["skipped_sessions"] = [int(s) for s in skipped]
     yt = np.concatenate(truth) if truth else np.zeros(0)
     res["ml"] = _scores(yt, np.concatenate(pred_ml) if pred_ml else yt, n_classes)
     res["real_only"] = _scores(yt, np.concatenate(pred_ro) if pred_ro else yt, n_classes)
@@ -236,6 +244,9 @@ def report_section(scores: dict, sessions: list[str], pretrained: bool) -> str:
     lines.append("")
     for d, r in scores.items():
         lines.append(f"- **{d}:** {'adopted' if r.get('adopted') else 'not adopted'}: {r.get('reason', '')}.")
+        if r.get("skipped_sessions"):
+            names = ", ".join(sessions[i] if i < len(sessions) else str(i) for i in r["skipped_sessions"])
+            lines.append(f"  Not scored when held out (the other sessions have one class only): {names}.")
     for d, r in scores.items():
         if r["ml"]["n"]:
             lines += ["", f"Confusion, {d} (rows = truth {CLASSES[d]}, columns = ML prediction):", "", "```"]
