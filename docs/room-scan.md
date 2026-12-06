@@ -35,7 +35,7 @@ While a scan runs, the door, zone and occupancy logic is paused. At the end of t
 
 ## After the scan
 
-Put the phone back on its door mark. The door links 0-2 and 2-3 depend on that exact position. If the links look wrong, run the empty-room calibration again.
+Put the phone back on its mark at the window (the wall opposite the door). The phone links 0-2 and 2-3, which the rack zone uses, depend on that exact position. The door uses the laptop links 0-1 and 1-3, so it does not depend on the phone. If the links look wrong, run the empty-room calibration again.
 
 Scan files are saved in `data/scans/` as `reference.json` and `current.json`. The folder sits next to `data/calibration.json`. To start over, run the reference scan again. It overwrites `reference.json`. Deleting the files only takes effect after a backend restart, because scans are loaded only when the backend starts.
 
