@@ -1,7 +1,7 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
 import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, coverageHull, clipToHull, deadCorners, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
-  proofLines, verdictLabel} from "./logic.js";
+  proofLines, verdictLabel, heatRects, spotClass, scanBanner, scanCaption} from "./logic.js";
 import {onShownAlert} from "./alertcard.js";
 
 // Accuracy gate (#337): set false if the recorded median error of the estimate is above ~0.75 m.
@@ -78,6 +78,13 @@ function build(svg, cfg) {
       labels.push(g);
     }
   }
+  // A1.16b: scan layer above the zones, below links and nodes; filled by drawScan()
+  svg.append(s("g", {id: "scan-heat"}), s("g", {id: "scan-objects"}), s("g", {id: "scan-spots"}));
+  for (const o of cfg.objects || []) {
+    const pts = o.polygon.map((p) => toPx(p, side)), top = pts.reduce((a, p) => (p[1] < a[1] ? p : a));
+    svg.querySelector("#scan-objects").append(s("polygon", {class: "obj-poly", points: polygonPoints(o.polygon, side)}),
+      s("text", {class: "obj-label", x: top[0], y: top[1] - 4}, o.name));
+  }
   for (const l of cfg.links) {
     const [a, b] = l.split("-").map((n) => toPx(cfg.nodes[n].pos, side));
     svg.append(s("line", {id: `link-${l}`, x1: a[0], y1: a[1], x2: b[0], y2: b[1], "data-state": "none", "stroke-width": 2}));
@@ -91,7 +98,10 @@ function build(svg, cfg) {
   est.append(s("circle", {id: "motion-est-ring", r: 30}), s("circle", {class: "est-dot", r: 7}),
     s("text", {class: "est-label", y: 26, "text-anchor": "middle"}, "estimated"));
   svg.append(est);
-  svg.append(s("text", {id: "map-sensing-warn", class: "map-warn", x: 230, y: 50, "text-anchor": "middle", display: "none"},
+  // top: banner y22, sensing warning y42, Phone name y58; bottom: Laptop name y412, alert proof y434/456, caption y476
+  svg.append(s("text", {id: "scan-caption", class: "scan-cap", x: 230, y: 476, "text-anchor": "middle"}),
+    s("text", {id: "scan-banner", class: "scan-banner", x: 230, y: 22, "text-anchor": "middle"}));
+  svg.append(s("text", {id: "map-sensing-warn", class: "map-warn", x: 230, y: 42, "text-anchor": "middle", display: "none"},
     "Sensing blinded: the room view can't be trusted"));
   const dm = doorMarker(cfg.door?.side, side);    // A1.15: the door's wall comes from room.yaml door.side
   const da = dm.arrow;
@@ -148,12 +158,44 @@ function draw(cfg) {
     est.style.transform = `translate(${x}px, ${y}px)`;
     $("#motion-est-ring").setAttribute("r", Math.max(c.spread, 0.3) * (300 / side));
   }
+  drawScan(cfg, st.scan);
   drawFocus(cfg);
   const host = "DESK-01";
   const look = agentLook(st.agents?.[host]);
   $("#laptop-desk01").dataset.agent = look.status;
   $("#laptop-lock-overlay").setAttribute("display", look.locked ? "inline" : "none");
   $("#laptop-isolated-overlay").setAttribute("display", look.isolated ? "inline" : "none");
+}
+
+// A1.16b: heatmap when idle, spot dots + banner while a scan runs. st.scan may be missing: draw nothing.
+function drawScan(cfg, sc) {
+  const side = cfg.room?.side_m || 3, active = !!sc?.active, img = active ? null : sc?.image;
+  const heat = $("#scan-heat"), spots = $("#scan-spots"), b = scanBanner(sc);
+  heat.replaceChildren(...heatRects(img, side).map((r) => s("rect", {class: "scan-heat", x: r.x, y: r.y, width: r.w, height: r.w, opacity: r.opacity})));
+  if (img?.peak) { // no peak cross when the backend found nothing above min_db
+    const [x, y] = toPx([img.peak.x, img.peak.y], side);
+    heat.append(s("path", {class: "scan-peak", d: `M${x - 5} ${y}H${x + 5}M${x} ${y - 5}V${y + 5}`}));
+  }
+  const kids = [];
+  for (const p of active ? sc.spots || [] : []) {
+    const [x, y] = toPx([p.x, p.y], side);
+    kids.push(s("circle", {class: "scan-dot", "data-ok": spotClass(p.ok), cx: x, cy: y, r: 4}));
+    if (p.ok === false) kids.push(s("path", {class: "scan-x", d: `M${x - 3} ${y - 3}L${x + 3} ${y + 3}M${x + 3} ${y - 3}L${x - 3} ${y + 3}`}));
+  }
+  if (b) {
+    const [x, y] = toPx([sc.spot.x, sc.spot.y], side);
+    if (sc.phase === "capture") {
+      for (const [n, nd] of Object.entries(cfg.nodes)) {
+        if (nd.kind === "ext") continue;
+        const [rx, ry] = toPx(nd.pos, side);
+        kids.push(s("line", {class: "scan-ray", x1: x, y1: y, x2: rx, y2: ry}));
+      }
+    }
+    kids.push(s("circle", {class: "scan-ring", cx: x, cy: y, r: 10}), s("text", {class: "scan-spot-label", x: x + 13, y: y - 9}, sc.spot.label));
+  }
+  spots.replaceChildren(...kids);
+  $("#scan-banner").textContent = b;
+  $("#scan-caption").textContent = scanCaption(img, cfg.scan?.min_db);
 }
 
 // B2.21: outline the shown alert's zone, light the door if the proof came through it, and caption the proof.

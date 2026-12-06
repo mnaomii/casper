@@ -267,6 +267,31 @@ test("doorMarker top for the diamond layout", () => {
 });
 test("doorMarker unknown side falls back to left", () => assert.equal(doorMarker(undefined, 3).side, "left"));
 
+// A1.16b room scan
+import {heatRects, spotClass, scanBanner, scanCaption} from "../js/logic.js";
+test("heatRects: row 0 is the top, small values skipped", () => {
+  const r = heatRects({nx: 2, ny: 2, pixel_m: 1.5, values: [0.1, 1, 0.5, 0]}, 3);
+  assert.deepEqual(r, [{x: 230, y: 80, w: 150, opacity: 0.7}, {x: 80, y: 230, w: 150, opacity: 0.35}]);
+  assert.deepEqual(heatRects(null, 3), []);
+});
+test("spotClass", () => assert.deepEqual([true, false, null].map(spotClass), ["ok", "missed", "pending"]));
+test("scan banner", () => {
+  const sc = {active: true, phase: "settle", remaining_s: 3.2, done: 5, total: 16, spot: {label: "B2"}};
+  assert.equal(scanBanner(sc), "Place phone at B2 · 4 s · 5/16");
+  assert.equal(scanBanner({...sc, phase: "capture", remaining_s: 4}), "Measuring B2 · 4 s · 5/16");
+});
+test("st.scan missing renders nothing", () => {
+  assert.equal(scanBanner(undefined), "");
+  assert.equal(scanCaption(null), "");
+});
+test("scanCaption", () => {
+  const peak = {x: 1, y: 1};
+  assert.equal(scanCaption({mode: "diff", peak, max_db: 8.123}), "Wi-Fi obstacle estimate · proof of concept · two scans · strongest drop 8.1 dB");
+  assert.match(scanCaption({mode: "model", peak, max_db: 5}), /one scan, noisier · strongest drop 5.0 dB/);
+  assert.equal(scanCaption({peak: null, max_db: 1}), "Wi-Fi obstacle estimate · no change above 3 dB");
+  assert.equal(scanCaption({peak: null}, 4), "Wi-Fi obstacle estimate · no change above 4 dB");
+});
+
 // B2.24 coverage hull and dead corners
 import {coverageHull, insidePolygon, deadCorners} from "../js/logic.js";
 test("coverageHull: square layout covers the room, diamond leaves four corners", () => {

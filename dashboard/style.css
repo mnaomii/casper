@@ -1,7 +1,7 @@
 /* B2.15 Ink palette: everything is grey, colour only means state (red critical, orange high, yellow medium,
    green verified, amber = the one primary action). System fonts only: the venue may be offline. */
 :root{--bg:#0b0c0e;--panel:#121417;--raised:#1a1d21;--line:#262a30;--text:#e6e8eb;--muted:#8b919a;
---accent:#f2b544;--accent-ink:#1f1503;--ink:#140a06;--crit:#ff5a5f;--high:#ff9f43;--med:#e0cf63;--ok:#3fd69a;--crit-bg:#2a1416;
+--accent:#f2b544;--accent-ink:#1f1503;--ink:#140a06;--crit:#ff5a5f;--high:#ff9f43;--med:#e0cf63;--ok:#3fd69a;--scan:#6fb3c4;--crit-bg:#2a1416;
 --sev-critical:var(--crit);--sev-high:var(--high);--sev-medium:var(--med);--sev-low:var(--muted);
 --sans:"Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
 /* B2.22: native controls, scrollbars and selection follow the dark palette */
@@ -238,3 +238,20 @@ tr.check-bad{cursor:pointer}
 .ml-lines{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .ml-line[data-used=true]{color:var(--text)}
 .ml-note{color:var(--high)}
+
+/* A1.16b scan layer: cool cyan, never orange/red (those mean an open alert) */
+.scan-heat{fill:var(--scan)}
+.scan-cap,.scan-banner,.scan-spot-label,.obj-label{font-size:12px}
+.scan-cap{fill:var(--muted)}
+.scan-banner{fill:var(--scan);font-size:15px;font-weight:600}
+.scan-peak,.scan-ring,.scan-ray{stroke:var(--scan);fill:none;stroke-width:2}
+.scan-ray{stroke-width:1;opacity:.6}
+.scan-spot-label{fill:var(--scan)}
+.scan-dot{stroke:var(--scan);stroke-width:1.5;fill:none;opacity:.5}
+.scan-dot[data-ok=ok]{fill:var(--scan);opacity:1}
+.scan-x{stroke:var(--muted);stroke-width:1.5}
+.obj-poly{fill:none;stroke:var(--text);stroke-width:1.5;stroke-dasharray:5 4;opacity:.7}
+.obj-label{fill:var(--text);opacity:.8}
+.scan-ring{animation:scan-pulse 1.2s ease-in-out infinite}
+@keyframes scan-pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.scan-ring{animation:none}}

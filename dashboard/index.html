@@ -96,6 +96,13 @@
         <a id="link-preflight" href="preflight.html" target="_blank" rel="noopener">Preflight checks ↗</a>
         <a id="link-badge" href="badge.html" target="_blank" rel="noopener">Badge reader (emulated) ↗</a>
       </div>
+      <div class="setup-row" id="scan-row" hidden>
+        <button id="btn-scan-ref" type="button" aria-describedby="scan-hint">Scan room: reference</button>
+        <button id="btn-scan-cur" type="button" aria-describedby="scan-hint">Scan room: current</button>
+        <button id="btn-scan-stop" type="button">Stop scan</button>
+        <span id="scan-progress" role="status"></span>
+        <span id="scan-hint" class="hint">Disarm first. Put the phone on each floor mark when the map says so, then step out of the room. Put the phone back at the door when done.</span>
+      </div>
       <div class="setup-row">
         <label>Mode <select id="select-mode"><option>live</option><option>replay</option><option>sim</option></select></label>
         <button id="btn-set-mode" type="button">Set mode</button>

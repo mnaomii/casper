@@ -122,6 +122,8 @@ class RoomState:
                 "last_badge": self.last_badge}
         if not sim and isinstance(self._frag.get("ml"), dict):
             snap["ml"] = self._frag["ml"]       # ML5: present only when sensing.ml is shadow / auto
+        if not sim and isinstance(self._frag.get("scan"), dict):
+            snap["scan"] = self._frag["scan"]   # A1.16a: present only when room.yaml has a scan block
         if self.ml_intruder is not None:
             snap["ml_intruder"] = self.ml_intruder
         if not sim and "track" in self._frag:

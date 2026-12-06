@@ -71,6 +71,23 @@ sensing:
   zone_hold_s: 0.5             # a zone must win this long before zone.enter
   track_smooth_s: 1.0          # A1.16: the map dot / recorded path is the weighted mean of the last 1 s of positions
   node_online_s: 2.0           # node counts as online if a line arrived this recently
+# Room scan (A1.16a): put the mover (the phone) on each floor mark; two scans (before / after placing an object)
+# are compared into an obstacle heatmap. Without this block the scan feature is off.
+scan:
+  mover: 2          # node id of the transmitter that is carried around (the phone)
+  grid_m: 0.75      # spot spacing; spots sit at cell centres -> 4x4 on a 3 m room
+  settle_s: 4       # time to put the phone down and step out of the room box
+  dwell_s: 5        # capture time per spot
+  min_packets: 8    # per receiver per spot, else that line is missing
+  pixel_m: 0.25     # image cell size
+  ellipse_m: 0.15   # excess path length of a line's ellipse (Wilson & Patwari lambda)
+  alpha: 1.0        # Tikhonov regularisation
+  min_db: 3.0       # largest line change below this = nothing there; the image is blank
+objects:            # real positions, drawn as dashed outlines (installer-measured ground truth)
+  - name: "Bed"
+    polygon: [[0.0, 0.0], [0.9, 0.0], [0.9, 2.0], [0.0, 2.0]]   # single bed against the C6 wall, door end
+#  - name: "Metal cabinet"
+#    polygon: [[0.3, 0.3], [0.9, 0.3], [0.9, 0.8], [0.3, 0.8]]
 # ML9 intruder score (#383, owner D): advisory only, never raises alert.*. Contract §15.
 # mode: "off" (default) | "shadow" (publish state["ml_intruder"] + ml.intruder events on level changes).
 ml_intruder:

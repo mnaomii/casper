@@ -348,3 +348,25 @@ export function roomAtAlert(alert, events, byId) {
   }
   return null;
 }
+
+// --- A1.16b room scan (proof of concept) ---
+// Heat cells -> px rects. values is row-major, row 0 = top (door side), so cell (col, row) sits at x = col*pixel_m, y = row*pixel_m.
+export function heatRects(image, sideM, minV = 0.15) {
+  if (!image?.values) return [];
+  const pm = image.pixel_m, w = pm * (300 / sideM), out = [];
+  image.values.forEach((v, i) => {
+    if (!(v >= minV)) return;
+    const [x, y] = toPx([(i % image.nx) * pm, Math.floor(i / image.nx) * pm], sideM);
+    out.push({x, y, w, opacity: Math.min(v, 1) * 0.7});
+  });
+  return out;
+}
+export const spotClass = (ok) => (ok === true ? "ok" : ok === false ? "missed" : "pending");
+export function scanBanner(sc) {
+  if (!sc?.active || !sc.spot) return "";
+  const t = Math.ceil(sc.remaining_s ?? 0), l = sc.spot.label;
+  return `${sc.phase === "capture" ? `Measuring ${l}` : `Place phone at ${l}`} · ${t} s · ${sc.done}/${sc.total}`;
+}
+// max_db = largest per-line signal drop; the backend sends peak null (all zeros) below cfg.scan.min_db
+export const scanCaption = (img, minDb = 3) => !img ? "" : !img.peak ? `Wi-Fi obstacle estimate · no change above ${minDb} dB` :
+  `Wi-Fi obstacle estimate · proof of concept · ${img.mode === "model" ? "one scan, noisier" : "two scans"} · strongest drop ${img.max_db.toFixed(1)} dB`;
