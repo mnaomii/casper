@@ -266,3 +266,10 @@ test("doorMarker top for the diamond layout", () => {
   assert.deepEqual([d.arrow.x, d.arrow.y], [230, 80]);
 });
 test("doorMarker unknown side falls back to left", () => assert.equal(doorMarker(undefined, 3).side, "left"));
+
+test("motionCentre caps a link's weight at z 20", () => {
+  const n = DEFAULT_ROOM.nodes;
+  // without the cap the z 200 link would hold ~92 % of the weight; capped, both weigh the same
+  const c = motionCentre({"0-1": {z: 200}, "2-3": {z: 20}}, n);
+  assert.deepEqual(c.pos, [1.5, 1.5]);
+});
