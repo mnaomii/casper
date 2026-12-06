@@ -46,12 +46,17 @@ def _tasks(rt: Runtime) -> list:
 
     async def state_broadcast():
         if rt.sensing is not None:
-            rt.state.set_sensing_fragment(rt.sensing.state_fragment())
+            frag = rt.sensing.state_fragment()
+            if rt.track is not None:   # A1.16: smoothed dot for the map + recorded path for the report
+                frag["track"] = rt.track.tick(rt.clock(), frag)
+            rt.state.set_sensing_fragment(frag)
         rt.bus.publish_ui({"kind": "state", "state": rt.state.snapshot()})
 
     async def recorder_flush():
         if rt.recorder is not None:
             rt.recorder.flush()
+        if rt.track is not None:
+            rt.track.flush()
 
     async def intruder_tick():
         rt.intruder.tick(rt.clock())
@@ -85,6 +90,9 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
         rt.sensing = SensingEngine(room_cfg, rt.emit, enable_ml=True)   # ML5: room.yaml sensing.ml
     except ImportError:
         log.warning("bvl.sensing.engine missing: running without sensing")
+    if rt.sensing is not None:
+        from bvl.sensing.track import TrackFeed
+        rt.track = TrackFeed(room_cfg, rt.root / "data")   # A1.16
     rt.ingest = IngestGlue(rt)  # after sensing: A's pipeline routes records to it
     try:
         from bvl.rules import RULES
@@ -108,6 +116,8 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if rt.track is not None:
+            rt.track.recorder.close()
         rt.recorder.close()
         if lock is not None:
             lock.release()
