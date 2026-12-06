@@ -168,6 +168,8 @@ main{padding:16px;min-width:0}
 /* B2.3 floor map (colour meanings change in B2.17) */
 /* B2.17 live map: presence and motion in greys (map.js sets fill-opacity from zoneGlow); colour only for an open alert */
 #floor-map polygon{stroke:var(--line);stroke-width:2;fill:var(--text);transition:fill-opacity .2s,fill .2s,stroke .2s}
+/* B2.23: no zone outline unless in alert: since the diamond layout (A1.15) the corner-to-centre edges match no link */
+#floor-map polygon[data-fill]{stroke:none}
 #floor-map polygon[data-fill=presumed]{fill:url(#hatch)}
 #floor-map polygon[data-alert=medium]{fill:var(--med);stroke:var(--med)}
 #floor-map polygon[data-alert]:not([data-alert=""]){stroke-width:2.5}
