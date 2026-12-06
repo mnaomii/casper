@@ -6,7 +6,7 @@ Knows who is in the room from Wi-Fi alone: presence, door crossings and a head c
 
 ![Casper dashboard in sim mode: a tailgating alert, one badge swipe but two people through the door](docs/img/dashboard.png)
 
-The screenshot is a sim run on the older square layout, and it still shows panels from the earlier scope (see [Status](#status-and-limits)).
+The screenshot is a sim run on the older square layout and still shows a few panels from an earlier version of the project.
 
 ## What it does
 
@@ -59,7 +59,7 @@ ESP32 boards --serial--> ingest --> sensing --> events --> badge vs body rule --
 
 ### Optional ML layer
 
-`backend/bvl/sensing/ml` and `tools/ml`: small scikit-learn MLPs for presence, zone and count. Modes are `off`, `shadow` (runs, output only published) and `auto`. A model is used only where it beat the rules on held-out sessions. **No trained model is shipped**, so the system falls back to the rules. Recording protocol: [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md).
+`backend/bvl/sensing/ml` and `tools/ml`: small scikit-learn MLPs for presence, zone and count. Modes are `off`, `shadow` (runs, output only published) and `auto`. A model is used only where it beat the rules on held-out sessions. The shipped model is in `models/real/`: pretrained on simulated sessions, then fine-tuned on real recordings, and it runs in `auto` mode. `models/sim/` is a simulation-only reference that is never adopted. Numbers: [Results and next steps](#results-and-next-steps). Recording protocol: [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md).
 
 ## Dashboard
 
@@ -141,15 +141,26 @@ node --test dashboard/tests
 
 Before every PR run `tools\check.ps1` (Linux/macOS: `tools/check.sh`): the same checks as CI. Needs `pip install ruff` once; node is optional locally.
 
-## Status and limits
+## Results and next steps
 
-- **Accuracy is not measured yet.** [docs/eval-results.md](docs/eval-results.md) is a placeholder until labelled real sessions exist.
-- Single room, fixed positions.
-- A still person barely shows in the CSI. That is why the count includes "presumed" people.
-- The ESP32-CAM only gets CSI from legacy OFDM frames, so the laptop's Wi-Fi adapter must be set to 802.11a/b/g.
-- A hotspot restart changes its BSSID, so the transmitter binding has to be redone.
-- There is a gap between sim and real behaviour. Sim results say nothing about accuracy.
-- The repo still contains code from the earlier cyber-security scope (portal, desk agent, log and network rules, radio watcher). It is being removed and is not covered here.
+The model in `models/real/` was fine-tuned on 6 labelled real sessions: an empty room (twice), one person walking through the zones, two people, an unbadged entry and tailgating. Each session was scored while it was held out of training (macro-F1):
+
+| Decision | Rules only | With the ML model |
+|---|---|---|
+| Presence | 78.9 % | **87.0 %** |
+| People count (0 / 1 / 2+) | 37.4 % | **48.5 %** |
+
+A model output is adopted only where it beat the rules on held-out sessions. Presence and count did. Zones did not, so they stay on the rules. Full tables: [models/real/real_results.md](models/real/real_results.md).
+
+**Design choices**
+- **One room, fixed nodes.** Casper watches a single secured room, such as a server room or a lab. Another room means another set of nodes with its own calibration.
+- **Still people stay in the count.** CSI reacts mostly to movement, so a person who sits still is kept as "presumed" for up to 120 s instead of dropping out of the count.
+- **Accuracy comes from real data only.** Sim mode is for demos and tests. Every number above comes from real recordings.
+- **Radio setup** (the laptop's Wi-Fi mode, re-binding the hotspot after a restart) is covered step by step in [docs/bringup.md](docs/bringup.md).
+
+**Next**
+- Record labelled sessions in the current diamond layout (the numbers above come from the earlier laptop-at-door layout), then publish the full evaluation in [docs/eval-results.md](docs/eval-results.md).
+- Remove the code left over from the earlier cyber-security scope (portal, desk agent, log and network rules, radio watcher).
 
 ## Docs
 
@@ -159,6 +170,7 @@ Before every PR run `tools\check.ps1` (Linux/macOS: `tools/check.sh`): the same 
 - Serial protocol: [contract section 10](docs/00-SHARED-CONTRACT.md#10-serial-line-protocol-firmware--backend-owner-a)
 - ML recording protocol: [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md)
 - Evaluation results: [docs/eval-results.md](docs/eval-results.md)
+- ML results on real sessions: [models/real/real_results.md](models/real/real_results.md)
 - Privacy note: [docs/privacy.md](docs/privacy.md)
 - Team git workflow: [docs/WORKFLOW.md](docs/WORKFLOW.md)
 
