@@ -3,6 +3,11 @@
 - ``centre``: the dashboard dot. z-weighted mean of the link midpoints; a link counts with
   ``min(z, z_cap) - z_floor`` when that is positive (same as ``dashboard/js/logic.js`` ``motionCentre``).
   The cap keeps one very stable link, whose z shoots to 100+ on any movement, from dragging the dot.
+  A dot needs at least ``min_links`` (2) links above the floor: one link only says "something moved somewhere
+  along me", and in the diamond layout the C6-CAM link's midpoint is the room centre, so single-link noise
+  put the dot exactly in the middle (7 % of the positions recorded on 2026-12-06, mostly with no zone).
+- ``TrackFeed`` also requires the motion gate the zone classifier uses (sum of z clipped to 0..20 at least
+  ``sensing.zone_gate_sum``), so the dot appears only when the zones see motion too.
 - ``Smoother``: weighted mean of the positions of the last ``window_s`` seconds, each weighted by its
   frame's total weight, so a strong moment counts more than one just over the floor. A frame without
   motion clears the history, so the next movement does not start dragged from old positions.
@@ -23,6 +28,7 @@ from pathlib import Path
 Z_FLOOR = 2.0
 Z_CAP = 20.0
 MIN_WEIGHT = 1.0        # below this summed weight there is no dot (as the dashboard)
+MIN_LINKS = 2           # a single link cannot place a position
 
 
 def node_positions(room_cfg: dict) -> dict[str, tuple[float, float]]:
@@ -35,8 +41,9 @@ def node_positions(room_cfg: dict) -> dict[str, tuple[float, float]]:
 
 
 def centre(link_z: dict, nodes: dict[str, tuple[float, float]], z_floor: float = Z_FLOOR,
-           z_cap: float = Z_CAP) -> tuple[float, float, float, float] | None:
-    """(x, y, weight, spread) of the z-weighted link midpoints, or None below the noise floor."""
+           z_cap: float = Z_CAP, min_links: int = MIN_LINKS) -> tuple[float, float, float, float] | None:
+    """(x, y, weight, spread) of the z-weighted link midpoints, or None below the noise floor or with fewer
+    than ``min_links`` links above it."""
     pts = []
     for link, z in (link_z or {}).items():
         if z is None:
@@ -49,7 +56,7 @@ def centre(link_z: dict, nodes: dict[str, tuple[float, float]], z_floor: float =
             (ax, ay), (bx, by) = nodes[a], nodes[b]
             pts.append((w, (ax + bx) / 2, (ay + by) / 2))
     total = sum(p[0] for p in pts)
-    if total < MIN_WEIGHT:
+    if total < MIN_WEIGHT or len(pts) < min_links:
         return None
     x = sum(w * px for w, px, _ in pts) / total
     y = sum(w * py for w, _, py in pts) / total
@@ -153,13 +160,17 @@ class TrackFeed:
         sensing = room_cfg.get("sensing") or {}
         self.nodes = node_positions(room_cfg)
         self.smoother = Smoother(float(sensing.get("track_smooth_s", 1.0)))
+        self.gate_sum = float(sensing.get("zone_gate_sum", 8.0))     # same motion gate as the zone classifier
         self.recorder = recorder or TrackRecorder(data_dir)
 
     def tick(self, now: float, fragment: dict) -> dict | None:
         """The smoothed dot for the state snapshot ({"pos": [x, y], "spread": s}) or None."""
         frame = None
         if fragment.get("sensing") in ("ok", "replay"):
-            frame = centre({k: (v or {}).get("z") for k, v in (fragment.get("links") or {}).items()}, self.nodes)
+            link_z = {k: (v or {}).get("z") for k, v in (fragment.get("links") or {}).items()}
+            motion = sum(min(Z_CAP, max(0.0, float(z))) for z in link_z.values() if z is not None)
+            if motion >= self.gate_sum:
+                frame = centre(link_z, self.nodes)
         pos = self.smoother.update(now, frame)
         if pos is None:
             return None

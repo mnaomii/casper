@@ -18,9 +18,11 @@ ROOM = {"room": {"side_m": 3.0}, "nodes": {int(k): {"name": f"N{k}", "pos": list
 
 
 def test_centre_matches_the_dashboard_formula():
-    assert centre({"0-1": 2.5}, NODES) is None                       # weight 0.5 < 1: no dot
-    x, y, w, spread = centre({"0-2": 5.0}, NODES)
-    assert (x, y, w, spread) == (0.75, 2.25, 3.0, 0.0)              # midpoint of C6-phone
+    assert centre({"0-1": 2.4, "1-3": 2.4}, NODES) is None           # summed weight 0.8 < 1: no dot
+    assert centre({"0-2": 5.0}, NODES) is None                       # one link cannot place a position
+    assert centre({"0-3": 12.0}, NODES) is None                      # C6-CAM alone: was the dot in the centre
+    x, y, w, spread = centre({"0-2": 5.0, "2-3": 5.0}, NODES)
+    assert (x, y, w, spread) == (1.5, 2.25, 6.0, 0.75)               # between the two phone links
     x, y, w, _ = centre({"0-2": 200.0, "2-3": 20.0}, NODES)          # capped at 20: both weigh 18
     assert (x, y, w) == (1.5, 2.25, 36.0)
     assert centre({"0-2": None, "9-9": 30}, NODES) is None           # unknown links and None ignored
@@ -56,6 +58,8 @@ def test_feed_publishes_and_records_only_with_sensing_ok(tmp_path):
     out = feed.tick(100.0, frag)
     assert out == {"pos": [1.5, 2.25], "spread": 0.75}
     assert feed.tick(100.2, {**frag, "sensing": "uncalibrated"}) is None
+    assert feed.tick(100.4, {**frag, "links": {"0-3": {"z": 15.0}}}) is None             # single link: no dot
+    assert feed.tick(100.6, {**frag, "links": {"0-2": {"z": 3.5}, "2-3": {"z": 3.5}}}) is None   # under the gate
     pts = feed.points(99, 101)
     assert len(pts) == 1 and pts[0]["zone"] == "rack"
     feed.recorder.close()
