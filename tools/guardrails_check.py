@@ -216,16 +216,6 @@ def check_g8_attack_safety(root: Path) -> tuple[str, str]:
     return PASS, "every attack script uses _safety"
 
 
-def check_g9_exfil_random(root: Path) -> tuple[str, str]:
-    f = root / "tools/attack/exfil.py"
-    if not f.is_file():
-        return WARN, "tools/attack/exfil.py missing"
-    text = _read(f)
-    if any(w in text for w in ("os.urandom", "secrets", "random")):
-        return PASS, "exfil test data is random"
-    return FAIL, "exfil.py does not use os.urandom/secrets/random"
-
-
 def check_g10_env_ignored(root: Path) -> tuple[str, str]:
     if ".env" not in _gitignore_lines(root):
         return FAIL, ".gitignore has no '.env' line"
@@ -264,7 +254,7 @@ def check_g12_placeholders(root: Path) -> tuple[str, str]:
 CHECKS = [
     check_g1_no_tx_code, check_g2_radiowatch_headers_only, check_g3_no_inference,
     check_g4_hashing, check_g5_recordings, check_g6_retention, check_g7_privacy_doc,
-    check_g8_attack_safety, check_g9_exfil_random, check_g10_env_ignored,
+    check_g8_attack_safety, check_g10_env_ignored,
     check_g11_radio_replay, check_g12_placeholders,
 ]
 

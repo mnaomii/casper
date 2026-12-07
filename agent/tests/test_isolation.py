@@ -247,8 +247,7 @@ def test_ps_worker_real_powershell_round_trip():
         w.close()
 
 
-def test_build_agent_uses_ps_worker_on_windows(monkeypatch):
-    monkeypatch.setattr(desk_agent.Allowlist, "from_file", classmethod(lambda cls, *a, **k: cls([])))
+def test_build_agent_uses_ps_worker_on_windows():
     cfg = dict(desk_agent.DEFAULTS)
     cfg["modules"] = []
     agent = desk_agent.build_agent(cfg, "t")

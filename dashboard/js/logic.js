@@ -24,7 +24,6 @@ export function logSays(ev) {
     case "auth.attempt": return `Login attempt ${q(d.user)} from .${octet(d.source_ip)}`;
     case "usb.inserted": return `USB inserted ${q(d.drive)} on ${q(ev.host)}`;
     case "usb.removed": return `USB removed ${q(d.drive)} on ${q(ev.host)}`;
-    case "net.upload_spike": return `Upload ${q(d.process)} -> ${q(d.remote_ip)}`;
     case "door.cross": return `Door crossing ${d.direction === "out" ? "out" : "in"}`;
     case "zone.enter": return `Someone entered ${zoneName(q(ev.zone))}`;
     case "zone.exit": return `Someone left ${zoneName(q(ev.zone))}`;
@@ -57,7 +56,7 @@ export function buildEvidenceMap(events) {
 // B2.20: short human verdicts instead of rule ids.
 const VERDICT = {tailgate: "Tailgate", ghost: "Entry, no badge", after_hours: "Movement while armed", badge_denied: "Badge denied",
   linger: "Lingering", usb_intrusion: "USB, nobody badged", login_no_body: "Login, desk empty", unlock_no_body: "Unlock, desk empty",
-  exfiltration: "Exfiltration", bruteforce: "Password guessing", sensing_blinded: "Sensing blinded", node_offline: "Node offline",
+  bruteforce: "Password guessing", sensing_blinded: "Sensing blinded", node_offline: "Node offline",
   deauth_flood: "Deauth flood", rogue_ap: "Rogue access point"};
 export const verdictLabel = (type) => {
   const k = String(type).replace(/^alert\./, "");

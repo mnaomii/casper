@@ -23,7 +23,7 @@ def test_make_event_shape():
 @pytest.mark.parametrize("type_, layer", [
     ("zone.enter", "physical"), ("door.cross", "physical"), ("badge.swipe", "physical"),
     ("sensing.calibrated", "physical"), ("mmw.presence", "physical"),
-    ("auth.login", "digital"), ("net.upload_spike", "digital"), ("usb.inserted", "digital"),
+    ("auth.login", "digital"), ("usb.inserted", "digital"),
     ("radio.rogue_ap", "radio"), ("response.lock", "response"), ("system.mode", "system"),
     ("weird.thing", "system"), ("alert.tailgate", "system"),
 ])

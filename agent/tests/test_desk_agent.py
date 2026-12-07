@@ -200,7 +200,6 @@ def test_duplicate_command_rejected(fake_backend):
 def test_load_repo_config():
     cfg = load_config(AGENT_DIR / "agent.yaml")
     assert cfg["host"] == "DESK-01"
-    assert cfg["exfil"]["sample_s"] == 1.0
     assert cfg["backend_ws"].startswith("ws://")
 
 

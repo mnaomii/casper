@@ -50,11 +50,6 @@ SCENARIOS: dict[str, dict] = {
                           "explanation": "Node N2 stopped hearing its neighbours: someone may be covering or "
                                          "jamming the sensor. Losing visibility is treated as an intrusion signal.",
                           "response": "alert only", "csf": ["DE.CM-02", "PR.IR"]})]},
-    "exfil": {"description": "Large upload from a desk PC to an unlisted address.", "steps": [
-        _RESET, _ev(0.5, "net.upload_spike", "agent:DESK-01", host="DESK-01",
-                    data={"pid": 4242, "process": "python.exe", "exe": "C:\\Python312\\python.exe",
-                          "remote_ip": "192.168.43.23", "remote_port": 9000, "rate_bps": 5000000,
-                          "bytes_total": 20000000, "allowlisted": False})]},
     "radio": {"description": "Simulated deauth flood and a rogue access point.", "steps": [
         _RESET, {"at": 0.5, "kind": "lines", "lines": _DEAUTH, "spread_s": 3.0},
         _ev(4.0, "radio.rogue_ap", "radio",

@@ -152,8 +152,8 @@ def test_fake_ctx_alert_merges_and_checks():
 
 
 def test_fake_ctx_command_emit_recent_config():
-    ctx = FakeCtx({"exfil": {"cooldown_s": 5}})
-    assert ctx.config("exfil") == {"cooldown_s": 5}
+    ctx = FakeCtx({"bruteforce": {"cooldown_s": 5}})
+    assert ctx.config("bruteforce") == {"cooldown_s": 5}
     assert ctx.config("nope") == {}
     assert ctx.command("DESK-01", "lock") == "c_1"
     assert ctx.commands == [("DESK-01", "lock", None)]

@@ -235,7 +235,7 @@ def test_context_command_recent_config():
             calls.append((host, cmd, args, reason))
             return "c_1"
 
-    engine, rt = make(rules_cfg={"exfil": {"limits": [1]}})
+    engine, rt = make(rules_cfg={"bruteforce": {"limits": [1]}})
     ctx = RuleContext(engine)
     ctx.rule = Rule()
     assert ctx.command("DESK-01", "lock") == ""
@@ -243,9 +243,9 @@ def test_context_command_recent_config():
     assert f["data"] == {"cmd": "lock", "host": "DESK-01", "error": "no agent hub"}
     rt.hub = Hub()
     assert ctx.command("DESK-01", "lock", {"x": 1}, "why") == "c_1" and calls == [("DESK-01", "lock", {"x": 1}, "why")]
-    cfg = ctx.config("exfil")
+    cfg = ctx.config("bruteforce")
     cfg["limits"].append(2)
-    assert rt.rules_cfg == {"exfil": {"limits": [1]}} and ctx.config("missing") == {}
+    assert rt.rules_cfg == {"bruteforce": {"limits": [1]}} and ctx.config("missing") == {}
     rt.bus.publish(ev(rt, "badge.swipe", data={"authorized": True}))
     rt.clock.t += 20
     assert ctx.recent("badge.", 30, data__authorized=True) and ctx.recent("badge.", 10) == []

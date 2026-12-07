@@ -34,7 +34,6 @@ test("logSays", () => {
   assert.equal(logSays({type: "auth.attempt", data: {user: "ana", source_ip: "192.168.43.23"}}), "Login attempt ana from .23");
   assert.equal(logSays({type: "usb.inserted", host: "DESK-01", data: {drive: "E:"}}), "USB inserted E: on DESK-01");
   assert.equal(logSays({type: "usb.removed", host: "DESK-01", data: {}}), "USB removed ? on DESK-01");
-  assert.equal(logSays({type: "net.upload_spike", data: {process: "x.exe", remote_ip: "1.2.3.4"}}), "Upload x.exe -> 1.2.3.4");
   assert.equal(logSays({type: "other", title: "T"}), "T");
   assert.equal(logSays({type: "door.cross", data: {direction: "in"}}), "Door crossing in");
   assert.equal(logSays({type: "zone.enter", zone: "desk", data: {}}), "Someone entered Desk");
@@ -85,7 +84,7 @@ test("pickAlert", () => {
   ];
   assert.equal(pickAlert(evs, new Set()).id, "a");
   assert.equal(pickAlert(evs, new Set(["a"])), null);
-  evs.push({id: "d", type: "alert.exfiltration", severity: "critical"});
+  evs.push({id: "d", type: "alert.tailgate", severity: "critical"});
   assert.equal(pickAlert(evs, new Set()).id, "d");
   assert.equal(pickAlert(evs, new Set(["d"])).id, "a");
 });
@@ -111,20 +110,20 @@ test("isFreshDoorEvent", () => {
 import {ackedIds, liveSummary, liveKpis} from "../js/logic.js";
 const tailgate = {id: "a1", type: "alert.tailgate", severity: "high", ts: 0, title: "Tailgating at the door",
   data: {explanation: "One badge, two people."}};
-const exfil = {id: "a2", type: "alert.exfiltration", severity: "critical", ts: 0, title: "Exfiltration", data: {}};
+const ghost = {id: "a2", type: "alert.ghost", severity: "critical", ts: 0, title: "Entry without badge", data: {}};
 const ack = (id) => ({id: `k-${id}`, type: "response.ack", ts: 1, related: [id]});
 test("ackedIds collects the alerts every response.ack names", () => {
   assert.deepEqual([...ackedIds([tailgate, ack("a1"), {type: "response.ack"}])], ["a1"]);
 });
 test("liveSummary", () => {
   assert.equal(liveSummary([], {occupancy: 0}), "No open alerts. 0 people are in the room now.");
-  const s = liveSummary([exfil, ack("a2"), tailgate], {occupancy: 1});
+  const s = liveSummary([ghost, ack("a2"), tailgate], {occupancy: 1});
   assert.match(s, /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\. 1 person is in the room now\. 1 earlier alert acknowledged\.$/);
   assert.match(liveSummary([tailgate], null), /^1 open alert\. Latest: Tailgating at the door at \d\d:\d\d\.$/);
   assert.equal(liveSummary([], {occupancy: 0, sensing: "blinded"}), "No open alerts. Room count unverified: sensing blinded.");
 });
 test("liveKpis", () => {
-  const evs = [exfil, tailgate, ack("a1"), {type: "badge.swipe", ts: 900}, {type: "badge.swipe", ts: 100},
+  const evs = [ghost, tailgate, ack("a1"), {type: "badge.swipe", ts: 900}, {type: "badge.swipe", ts: 100},
     {type: "auth.verified", ts: 0}, {type: "alert.login_no_body", id: "a3", severity: "high", ts: 0}];
   const k = liveKpis(evs, {occupancy: 2, sensing: "ok", nodes: {0: {online: true}, 1: {online: false}}}, 1000);
   assert.deepEqual(k.people, {value: 2, trust: "", sub: "1 badge swipe in the last 10 min"});

@@ -27,8 +27,6 @@ if str(_HERE) not in sys.path:  # agent modules are flat top-level modules (`imp
     sys.path.insert(0, str(_HERE))
 
 import actions  # noqa: E402
-import exfil_monitor  # noqa: E402
-from allowlist import Allowlist  # noqa: E402
 import isolation  # noqa: E402
 import module_loader  # noqa: E402
 import procctl  # noqa: E402
@@ -51,7 +49,6 @@ DEFAULTS: dict = {
     "user": "ana",
     "token_env": "BVL_TOKEN",
     "isolation_failsafe_min": 10,
-    "exfil": {"min_rate_bps": 2000000, "sustain_s": 3, "sample_s": 1.0},
     "modules": [],
     "module_cfg": {},
     "windows_security_log": False,
@@ -69,9 +66,7 @@ def load_config(path: str | Path) -> dict:
     cfg = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v)
            for k, v in DEFAULTS.items()}
     for key, value in raw.items():
-        if key == "exfil" and isinstance(value, dict):
-            cfg["exfil"].update(value)
-        elif value is None and key in ("modules", "module_cfg"):
+        if value is None and key in ("modules", "module_cfg"):
             continue
         else:
             cfg[key] = value
@@ -356,8 +351,6 @@ def build_agent(cfg: dict, token: str) -> DeskAgent:
     agent.register_command("isolate", iso.isolate)
     agent.register_command("release", iso.release)
     agent.add_ticker("failsafe", lambda: iso.failsafe_tick(cfg["isolation_failsafe_min"], agent.emit), 1.0)
-    mon = exfil_monitor.ExfilMonitor(cfg["host"], cfg["exfil"], Allowlist.from_file(), agent.emit)
-    agent.add_ticker("exfil", mon.sample, cfg["exfil"]["sample_s"])
     if cfg.get("windows_security_log"):
         wlm = winlog.WinSecurityLogMonitor(cfg["host"], cfg["user"], agent.emit)
         agent.add_ticker("winlog", wlm.tick, 2.0)
