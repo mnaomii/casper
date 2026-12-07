@@ -13,15 +13,6 @@ export const DEV_EVENTS = [
   {id: "door-out", label: "Door out", body: door("out")},
   {id: "badge-ana", label: "Badge Ana", body: badge("Ana", true, "demo-ana")},
   {id: "badge-unknown", label: "Badge unknown", body: badge("unknown", false, "demo-x")},
-  {id: "unlock-desk01", label: "Unlock DESK-01", body: {type: "auth.unlock", source: "agent:DESK-01",
-    title: "Unlock DESK-01 (ana)", host: "DESK-01", data: {user: "ana"}}},
-  {id: "attempt-remote", label: "Login attempt from .23", body: {type: "auth.attempt", source: "portal",
-    title: "Login attempt ana from .23", data: {user: "ana", source_ip: "192.168.43.23", kind: "web", password_ok: true}}},
-  {id: "usb-desk01", label: "USB insert DESK-01", body: {type: "usb.inserted", source: "agent:DESK-01",
-    title: "USB inserted E: on DESK-01", host: "DESK-01",
-    data: {drive: "E:", kind: "storage", volume_label: "DEMO-STICK", volume_serial_hash: "demo0001"}}},
-  {id: "rogue-ap", label: "Rogue AP", body: {type: "radio.rogue_ap", source: "radio", title: "Rogue AP: BVL-Corp",
-    data: {ssid: "BVL-Corp", bssid_hash: "ffeeddcc", channel: 6, security: "WPA2", expected_bssids: ["a1b2c3d4"]}}},
 ];
 
 function errText(e) {

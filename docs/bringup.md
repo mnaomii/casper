@@ -28,7 +28,6 @@ idf.py -B build-demo-esp32   -D IDF_TARGET=esp32   -D SDKCONFIG=build-demo-esp32
 - `sdkconfig.defaults.ext` turns on ext mode (`BVL_EXT_TX_MODE`, 20 lines/s cap per transmitter).
 - For the C6, ESP-IDF also reads `sdkconfig.defaults.esp32c6` by itself: console over native USB.
 - Each build needs its own `SDKCONFIG` file. Without it, a `firmware/sdkconfig` left over from another build wins over the defaults.
-- Radiowatch is not in this build (Kconfig: ext mode and radiowatch exclude each other). Scenario 7 stays a replay.
 
 ## 2. Flash and set the ids
 

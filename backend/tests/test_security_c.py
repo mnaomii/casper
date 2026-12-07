@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
 
 app_mod = pytest.importorskip("app")
 
@@ -20,11 +19,11 @@ GOOD = {"Authorization": f"Bearer {TOKEN}"}
 BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parent
 WRITE_ENDPOINTS = [
-    "/api/events", "/api/ingest/lines", "/api/auth/check",
+    "/api/events", "/api/ingest/lines",
     "/api/control/arm", "/api/control/disarm", "/api/control/calibrate_empty",
-    "/api/control/calibrate_zone", "/api/control/reset_count", "/api/control/release",
-    "/api/control/lock", "/api/control/mode", "/api/control/channel",
-    "/api/control/record", "/api/radio/aps", "/api/sim/scenario",
+    "/api/control/calibrate_zone", "/api/control/reset_count",
+    "/api/control/mode", "/api/control/channel",
+    "/api/control/record", "/api/sim/scenario",
 ]
 BAD_HEADERS = [
     {},
@@ -81,32 +80,6 @@ def test_auth_failure_event(client):
     assert fails[-1]["severity"] == "medium"
     assert fails[-1]["data"]["where"] == "/api/control/arm"
     assert TOKEN not in str(fails)
-
-
-def _hello(token):
-    return {"kind": "hello", "host": "DESK-01", "token": token, "agent_version": "0.2.0", "capabilities": []}
-
-
-def test_ws_agent_bad_token_closes_4401(client):
-    with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect("/ws/agent") as ws:
-            ws.send_json(_hello("wrong"))
-            ws.receive_json()
-    assert exc.value.code == 4401
-
-
-def test_ws_agent_missing_token_closes_4401(client):
-    with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect("/ws/agent") as ws:
-            ws.send_json({"kind": "hello", "host": "DESK-01"})
-            ws.receive_json()
-    assert exc.value.code == 4401
-
-
-def test_ws_agent_good_token_welcome(client):
-    with client.websocket_connect("/ws/agent") as ws:
-        ws.send_json(_hello(TOKEN))
-        assert ws.receive_json() == {"kind": "welcome"}
 
 
 def test_token_compare_is_constant_time():

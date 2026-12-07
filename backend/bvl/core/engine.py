@@ -1,27 +1,14 @@
-"""Rule engine (contract §13): routes events to rules, ticks them, merges auth decisions (fail closed)."""
+"""Rule engine (contract §13): routes events to rules and ticks them."""
 import asyncio
 import copy
 import logging
 import threading
-from dataclasses import dataclass
 
 from bvl.core.events import make_event, validate_event
 
 log = logging.getLogger("bvl")
 
-AUTH_TIMEOUT_S = 0.3
 ERROR_THROTTLE_S = 5.0
-ENGINE_ERROR = {"decision": "deny", "reason": "policy engine error"}
-
-
-@dataclass(frozen=True)
-class Decision:
-    decision: str  # "allow" | "deny"
-    reason: str
-
-    def __post_init__(self):
-        if self.decision not in ("allow", "deny"):
-            raise ValueError(f"decision must be 'allow' or 'deny', got {self.decision!r}")
 
 
 class Rule:
@@ -32,9 +19,6 @@ class Rule:
         return None
 
     def on_tick(self, now: float, st, ctx: "RuleContext") -> None:
-        return None
-
-    def on_auth_check(self, req: dict, st, ctx: "RuleContext") -> "Decision | None":
         return None
 
 
@@ -68,14 +52,6 @@ class RuleContext:
         return self.emit(type, severity=severity, title=title, layer=layer, zone=zone, host=host, data=data,
                          related=related)
 
-    def command(self, host, cmd, args=None, reason="") -> str:
-        if self._rt.hub is None:
-            self._rt.bus.publish(make_event(
-                "response.failed", severity="medium", source="engine", title=f"{cmd.capitalize()} failed on {host}",
-                host=host, data={"cmd": cmd, "host": host, "error": "no agent hub"}, clock=self._rt.clock))
-            return ""
-        return self._rt.hub.send_command(host, cmd, args, reason)
-
     def recent(self, type_prefix, within_s, **match) -> list[dict]:
         return self._rt.bus.recent(type_prefix, within_s, now=self.now(), **match)
 
@@ -96,7 +72,7 @@ class RuleEngine:
         self.rt = rt
         self.rules = list(rules)
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=10000)  # app.py attaches it to the bus
-        self._lock = threading.RLock()  # rules are not thread-safe: one rule call at a time, loop or auth thread
+        self._lock = threading.RLock()  # rules are not thread-safe: one rule call at a time
         self._cooldowns: dict[tuple, float] = {}
         self._errors: dict[tuple, float] = {}
 
@@ -123,50 +99,6 @@ class RuleEngine:
         ctx = RuleContext(self)
         for rule in self.rules:
             self._call(rule, ctx, "on_tick", now)
-
-    async def auth_check(self, req: dict) -> dict:
-        ctx = RuleContext(self)
-        try:
-            res = await asyncio.wait_for(asyncio.to_thread(self._auth_sync, req, ctx), timeout=AUTH_TIMEOUT_S)
-        except Exception:  # engine failure or timeout: fail closed (§13.3)
-            log.warning("auth check failed closed", exc_info=True)
-            res = dict(ENGINE_ERROR)
-        try:
-            alert_id = next((e["id"] for e in list(ctx.emitted) if e["type"].startswith("alert.")), None)
-            if alert_id is not None:
-                res["alert_id"] = alert_id
-            self._publish_login(req, res)
-        except Exception:
-            log.exception("auth check failed closed while publishing the decision")
-            return dict(ENGINE_ERROR)
-        return res
-
-    def _auth_sync(self, req: dict, ctx: RuleContext) -> dict:
-        decisions = []
-        for rule in self.rules:
-            d = self._call(rule, ctx, "on_auth_check", req)
-            if isinstance(d, Decision):
-                decisions.append(d)
-            elif d is not None:  # a wrong return type is a rule bug: reported, no opinion (same as raising)
-                self._rule_error(rule, TypeError(f"on_auth_check returned {type(d).__name__}, not Decision"))
-        for kind in ("deny", "allow"):
-            first = next((d for d in decisions if d.decision == kind), None)
-            if first is not None:
-                return {"decision": kind, "reason": first.reason}
-        return {"decision": "allow", "reason": "no rule objected"}
-
-    def _publish_login(self, req: dict, res: dict) -> None:
-        user, ip, dec = req.get("user"), req.get("source_ip"), res["decision"]
-        login = self.rt.bus.publish(make_event(
-            "auth.login", severity="info" if dec == "allow" else "medium", source="engine", host=req.get("host_hint"),
-            title=f"Login {dec}: {user} from {ip}",
-            data={"user": user, "source_ip": ip, "kind": req.get("kind"), "decision": dec, "reason": res["reason"]},
-            clock=self.rt.clock))
-        if dec == "deny":
-            self.rt.bus.publish(make_event(
-                "response.deny_login", severity="medium", source="engine", title=f"Login denied: {user} from {ip}",
-                data={"user": user, "source_ip": ip, "reason": res["reason"], "csf": ["RS.MI-01"]},
-                related=[login["id"]], clock=self.rt.clock))
 
     def _call(self, rule: Rule, ctx: RuleContext, method: str, arg):
         with self._lock:

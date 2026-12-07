@@ -23,12 +23,7 @@ def repo(tmp_path):
     write(root, "docs/privacy.md", "kept 30 days. Wi-Fi sensing notice.\n")
     (root / "tools").mkdir(exist_ok=True)
     shutil.copy(REAL / "tools/purge.py", root / "tools/purge.py")
-    write(root, "tools/attack/_safety.py", "")
-    write(root, "tools/radio_replay.py", "origin replay --synthetic\n")
-    write(root, "config/radio.yaml", "own_devices: []\n")
     write(root, "config/badges.yaml", "badges: []\n")
-    write(root, "firmware/components/bvl_radiowatch/src/bvl_radiowatch.c",
-          "x = WIFI_PROMIS_FILTER_MASK_MGMT;\n")
     return root
 
 
@@ -52,11 +47,6 @@ def test_g1_tx_code_fails(repo):
     assert status(repo, "G1") == "FAIL"
 
 
-def test_g1_allowed_in_radiowatch(repo):
-    write(repo, "firmware/components/bvl_radiowatch/src/a.c", "esp_wifi_set_promiscuous_rx_cb(cb);\n")
-    assert status(repo, "G1") == "PASS"
-
-
 EXT = "firmware/components/bvl_csi/bvl_ext.c"
 
 
@@ -76,22 +66,8 @@ def test_g1_rx_cb_elsewhere_fails(repo, rel):
     assert status(repo, "G1") == "FAIL"
 
 
-def test_g1_radiowatch_tx_fails(repo):
-    write(repo, "firmware/components/bvl_radiowatch/src/a.c", "esp_wifi_80211_tx(0, b, 1, 0);\n")
-    assert status(repo, "G1") == "FAIL"
-
-
-def test_g2_cases(repo):
-    c = repo / "firmware/components/bvl_radiowatch/src/bvl_radiowatch.c"
-    assert status(repo, "G2") == "PASS"
-    c.write_text("WIFI_PROMIS_FILTER_MASK_MGMT WIFI_PROMIS_FILTER_MASK_DATA")
-    assert status(repo, "G2") == "FAIL"
-    c.unlink()
-    assert status(repo, "G2") == "WARN"
-
-
 def test_g3_inference_warns(repo):
-    write(repo, "agent/a.py", "x = 1  # emotion\n")
+    write(repo, "tools/a.py", "x = 1  # emotion\n")
     assert status(repo, "G3") == "WARN"
 
 
@@ -125,30 +101,17 @@ def test_g7_cases(repo):
     assert status(repo, "G7") == "FAIL"
 
 
-def test_g8_cases(repo):
-    assert status(repo, "G8") == "PASS"
-    write(repo, "tools/attack/bad.py", "print(1)\n")
-    assert status(repo, "G8") == "FAIL"
-    shutil.rmtree(repo / "tools/attack")
-    assert status(repo, "G8") == "WARN"
-
-
 def test_g10_env_not_ignored_fails(repo):
     write(repo, ".gitignore", "recordings/\n")
     assert status(repo, "G10") == "FAIL"
 
 
-def test_g11_cases(repo):
-    write(repo, "tools/radio_replay.py", "origin replay\n")
-    assert status(repo, "G11") == "FAIL"
-
-
 def test_g12_placeholders_warn(repo):
-    write(repo, "config/radio.yaml", 'known_bssids: ["aa:bb:cc:dd:ee:ff"]\n')
+    write(repo, "config/badges.yaml", '# TODO(D1.5): real badges\n')
     assert status(repo, "G12") == "WARN"
 
 
 def test_strict_exit_code_on_warn(repo):
-    shutil.rmtree(repo / "tools/attack")  # G8 WARN
+    write(repo, "config/badges.yaml", "# TODO(D1.5): real badges")  # G12 WARN
     assert gc.main(["--root", str(repo)]) == 0
     assert gc.main(["--root", str(repo), "--strict"]) == 1

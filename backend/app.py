@@ -8,7 +8,6 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from bvl.core.agents import AgentHub
 from bvl.core.api import build_router
 from bvl.core.bus import EventBus
 from bvl.core.config import load_env, load_yaml, repo_root
@@ -18,7 +17,6 @@ from bvl.core.instance_lock import InstanceLock
 from bvl.core.intruder_live import attach_intruder
 from bvl.core.recorder import Recorder
 from bvl.core.runtime import Runtime
-from bvl.core.enrich import make_body_check_enricher
 from bvl.core.state import RoomState
 
 log = logging.getLogger("bvl")
@@ -74,17 +72,15 @@ def create_app(root: Path | None = None, start_background: bool = True) -> FastA
     start_mode = os.environ.get("BVL_START_MODE") or "live"  # B1.7c; CI scenarios (B6.5) boot in sim
     if start_mode not in ("live", "sim"):
         raise RuntimeError(f"BVL_START_MODE must be live or sim, got {start_mode!r}")
-    room_cfg, hosts_cfg, rules_cfg = (load_yaml(n, root) for n in ("room", "hosts", "rules"))
+    room_cfg, rules_cfg = (load_yaml(n, root) for n in ("room", "rules"))
     bus = EventBus()
-    state = RoomState(room_cfg, hosts_cfg)
+    state = RoomState(room_cfg)
     state.set_mode(start_mode)
-    bus.add_enricher(make_body_check_enricher(state))
     bus.add_listener(state.apply_event)
     rt = Runtime(root=root or repo_root(), token=env["BVL_TOKEN"], salt=env["BVL_SALT"] or "", room_cfg=room_cfg,
-                 hosts_cfg=hosts_cfg, rules_cfg=rules_cfg, bus=bus, state=state)
+                 rules_cfg=rules_cfg, bus=bus, state=state)
     rt.recorder = Recorder(rt.root / "data", clock=rt.clock, chain=True)
     bus.attach_recorder(rt.recorder)
-    rt.hub = AgentHub(rt)
     try:
         from bvl.sensing.engine import SensingEngine
         rt.sensing = SensingEngine(room_cfg, rt.emit, enable_ml=True)   # ML5: room.yaml sensing.ml

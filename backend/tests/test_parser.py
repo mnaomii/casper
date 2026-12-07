@@ -6,8 +6,6 @@ from bvl.ingest.parser import (
     CsiRecord,
     HbRecord,
     LogRecord,
-    MgmtRecord,
-    MgmtSumRecord,
     MmwRecord,
     parse_line,
 )
@@ -47,18 +45,6 @@ def test_badge():
     assert parse_line("BADGE,0,123456,04A1B2C3") == BadgeRecord(node=0, ts_us=123456, uid_hex="04A1B2C3")
 
 
-def test_mgmt():
-    rec = parse_line("MGMT,1,123456,DEAUTH,-60,aa:bb:cc:dd:ee:ff,11:22:33:44:55:66,11:22:33:44:55:66,7")
-    assert rec == MgmtRecord(node=1, ts_us=123456, subtype="DEAUTH", rssi=-60,
-                             addr1="aa:bb:cc:dd:ee:ff", addr2="11:22:33:44:55:66",
-                             addr3="11:22:33:44:55:66", reason=7)
-
-
-def test_mgmtsum():
-    assert parse_line("MGMTSUM,1,123456,12,0,3") == MgmtSumRecord(node=1, ts_us=123456, deauth=12,
-                                                                  disassoc=0, dropped=3)
-
-
 def test_mmw():
     assert parse_line("MMW,0,123456,2,0,0,85,40") == MmwRecord(node=0, ts_us=123456, state=2, move_cm=0,
                                                                move_energy=0, still_cm=85, still_energy=40)
@@ -85,7 +71,6 @@ def test_ignored(line):
     "CSI,1,0",                                          # too few fields
     "CSI,9,0,1,-45,-92,11,1,0,0,11,1,0,2,0102",         # node 9
     "CSI,1,0,1,-45,-92,11,1,0,0,11,1,0,4,0102",         # len mismatch
-    "MGMT,1,1,FOO,-60,a,b,c,7",                         # bad subtype
     "HB,1,2,3",                                         # too few fields
     "CSI,1,7,1,-45,-92,11,1,0,0,11,1,0,2,0102",         # src out of range
     "CSI,1,0,1,-45,-92,11,1,0,0,11,1,0,2,zz02",         # non-hex payload

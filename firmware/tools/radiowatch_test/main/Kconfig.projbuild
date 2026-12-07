@@ -1,8 +1,0 @@
-menu "radiowatch_test"
-
-    config RW_TEST_CHANNEL
-        int "Wi-Fi channel to listen on"
-        range 1 13
-        default 11
-
-endmenu

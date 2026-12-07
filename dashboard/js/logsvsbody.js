@@ -17,14 +17,9 @@ export function initLogsVsBody() {
   const filters = $("#lvb-filters");
   const bAll = el("button", "chip-filter", "All");
   const bSus = el("button", "chip-filter", "Suspicious");
-  const sel = el("select");
   bAll.id = "lvb-filter-all";
   bSus.id = "lvb-filter-suspicious";
-  sel.id = "lvb-filter-host";
-  sel.setAttribute("aria-label", "Host");
-  sel.append(new Option("All hosts", ""));
-  filters.replaceChildren(bAll, bSus, sel);
-  const hosts = new Set();
+  filters.replaceChildren(bAll, bSus);
   let onlySus = false;
   let picked = null;
   let shownId = null; // B2.21: rows that are evidence of the alert on the card are highlighted
@@ -38,12 +33,10 @@ export function initLogsVsBody() {
     for (let i = evs.length - 1; i >= 0 && rows.length < MAX_ROWS; i--) {
       const ev = evs[i];
       if (!isLogEvent(ev)) continue;
-      if (sel.value && ev.host !== sel.value) continue;
       const c = checkMark(ev, evidence, evs);
       if (onlySus && c.kind !== "bad") continue;
       const tr = el("tr", `lvb-row check-${c.kind}${c.acked ? " acked" : ""}`);
       tr.dataset.eventId = ev.id;
-      tr.dataset.host = ev.host || "";
       tr.append(el("td", "lvb-time", hhmmss(ev.ts)), el("td", "lvb-log", logSays(ev)),
         el("td", "lvb-room", roomSays(ev, evs)), el("td", "lvb-check", c.label ? `${c.mark} ${c.label}` : c.mark));
       if (c.kind === "bad") { tr.dataset.alertId = c.alertId; tr.dataset.alertType = c.alertType;
@@ -61,7 +54,7 @@ export function initLogsVsBody() {
       rows.push(tr);
     }
     if (!rows.length) { // B2.22 empty state: say it is watching, not broken
-      const td = el("td", "", onlySus ? "Nothing suspicious so far." : sel.value ? `No log events from ${sel.value} yet.`
+      const td = el("td", "", onlySus ? "Nothing suspicious so far."
         : "Watching. Log events appear here as they arrive.");
       td.colSpan = 4;
       rows.push(el("tr", "lvb-empty"));
@@ -69,15 +62,10 @@ export function initLogsVsBody() {
     }
     body.replaceChildren(...rows);
   };
-  const seen = (ev) => {
-    if (ev.host && !hosts.has(ev.host)) { hosts.add(ev.host); sel.append(new Option(ev.host, ev.host)); }
-  };
-  store.events.forEach(seen);
   onShownAlert((a) => { shownId = a?.id ?? null; render(); });
-  onEvent((ev) => { seen(ev); render(); });
+  onEvent(render);
   bAll.onclick = () => { onlySus = false; render(); };
   bSus.onclick = () => { onlySus = true; render(); };
-  sel.onchange = render;
   const pick = (e) => {
     const tr = e.target.closest("tr.check-bad");
     if (!tr || e.target.closest("a")) return;

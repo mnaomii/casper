@@ -1,6 +1,6 @@
 import {store, onState} from "./store.js";
 import {api} from "./api.js";
-import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, coverageHull, clipToHull, deadCorners, linkState, zoneFill, agentLook, zoneGlow, alertZones, motionCentre, blindedNodes,
+import {DEFAULT_ROOM, doorMarker, toPx, polygonPoints, coverageHull, clipToHull, deadCorners, linkState, zoneFill, zoneGlow, alertZones, motionCentre, blindedNodes,
   proofLines, verdictLabel, heatRects, spotClass, scanBanner, scanCaption} from "./logic.js";
 import {onShownAlert} from "./alertcard.js";
 
@@ -69,12 +69,10 @@ function build(svg, cfg) {
     }
     labels.push(s("text", {id: `zone-label-${id}`, class: "zone-label", x: cx, y: cy}, z.label || id));
     if (id === "desk") {
-      const g = s("g", {id: "laptop-desk01", transform: `translate(${cx},${cy - 30})`, "data-agent": "disconnected"});
-      // drawn rather than an emoji: grey strokes, colour only for its locked/isolated state
+      const g = s("g", {id: "laptop-desk01", transform: `translate(${cx},${cy - 30})`});
+      // drawn rather than an emoji: grey strokes
       g.append(s("rect", {class: "laptop-shape", x: -15, y: -24, width: 30, height: 19, rx: 2}),
-        s("path", {class: "laptop-shape", d: "M-20 -3 H20 L17 2 H-17 Z"}),
-        s("text", {id: "laptop-lock-overlay", class: "lock-label", x: 26, y: -8, display: "none"}, "LOCKED"),
-        s("text", {id: "laptop-isolated-overlay", class: "iso-label", "text-anchor": "middle", y: 22, display: "none"}, "ISOLATED"));
+        s("path", {class: "laptop-shape", d: "M-20 -3 H20 L17 2 H-17 Z"}));
       labels.push(g);
     }
   }
@@ -160,11 +158,6 @@ function draw(cfg) {
   }
   drawScan(cfg, st.scan);
   drawFocus(cfg);
-  const host = "DESK-01";
-  const look = agentLook(st.agents?.[host]);
-  $("#laptop-desk01").dataset.agent = look.status;
-  $("#laptop-lock-overlay").setAttribute("display", look.locked ? "inline" : "none");
-  $("#laptop-isolated-overlay").setAttribute("display", look.isolated ? "inline" : "none");
 }
 
 // A1.16b: heatmap when idle, spot dots + banner while a scan runs. st.scan may be missing: draw nothing.

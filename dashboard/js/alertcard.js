@@ -97,7 +97,7 @@ export function initAlertCard(say = () => {}) {
     const rs = a ? roomAtAlert(a, store.events, store.byId) : null;
     room.textContent = rs ? `Room at the time: ${rs}` : "";
     room.hidden = !rs;
-    const out = a ? responseOutcome(a, store.events) : null;
+    const out = a ? responseOutcome(a) : null;
     resp.textContent = out?.text ?? "";
     resp.dataset.kind = out?.kind ?? "";
     resp.hidden = !out;

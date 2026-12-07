@@ -1,8 +1,0 @@
-menu "BVL radio watchdog"
-    config BVL_RADIOWATCH_RATE_LIMIT_PER_S
-        int "Max MGMT lines per second"
-        default 20
-    config BVL_RADIOWATCH_SUMMARY_S
-        int "MGMTSUM period in seconds"
-        default 5
-endmenu

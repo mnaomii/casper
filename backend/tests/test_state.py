@@ -3,16 +3,12 @@ import json
 from bvl.core.events import make_event
 from bvl.core.state import RoomState
 
-HOSTS = {"soc_ip": "10.0.0.1", "hosts": {"DESK-01": {"ip": "10.0.0.2", "zone": "desk", "users": ["ana"]},
-                                         "ATTACKER": {"ip": "10.0.0.3"}}}
-
-
 def ev(type_, **kw):
     return make_event(type_, source="test", title="t", **kw)
 
 
 def sim_state():
-    st = RoomState({}, HOSTS, clock=lambda: 5.0)
+    st = RoomState({}, clock=lambda: 5.0)
     st.set_mode("sim")
     return st
 
@@ -29,13 +25,13 @@ def test_sim_zone_enter_exit_and_body_in():
 
 
 def test_live_ignores_zone_events():
-    st = RoomState({}, HOSTS)
+    st = RoomState({})
     st.apply_event(ev("zone.enter", zone="desk"))
     assert not st.body_in("desk")
 
 
 def test_presumed_from_fragment_is_a_body():
-    st = RoomState({}, HOSTS)
+    st = RoomState({})
     assert st.snapshot()["sensing"] == "uncalibrated"
     st.set_sensing_fragment({"zones": {"desk": {"presumed": True}}, "sensing": "ok", "occupancy": 1})
     assert st.body_in("desk") and not st.body_in("rack")
@@ -53,22 +49,15 @@ def test_door_cross_floors_at_zero():
     assert st.snapshot()["occupancy"] == 5
 
 
-def test_zone_for():
-    st = RoomState({}, HOSTS)
-    assert st.zone_for("DESK-01") == "desk"
-    assert st.zone_for(user="ana") == "desk"
-    assert st.zone_for("ATTACKER") is None
-
-
 def test_extras_persist_and_not_serialised():
-    st = RoomState({}, HOSTS)
+    st = RoomState({})
     st.extras.setdefault("ledger", object())
     assert "ledger" in st.extras and "extras" not in st.snapshot()
     json.dumps(st.snapshot())
 
 
 def test_blinded_flag_live_and_sim():
-    st = RoomState({}, HOSTS)
+    st = RoomState({})
     st.set_sensing_fragment({"sensing": "ok"})
     st.extras["blinded"] = True
     assert st.snapshot()["sensing"] == "blinded"
@@ -82,19 +71,13 @@ def test_blinded_flag_live_and_sim():
 
 
 def test_always_events_and_snapshot_keys():
-    st = RoomState({}, HOSTS)
+    st = RoomState({})
     st.apply_event(ev("system.armed", data={"armed": True}))
     st.apply_event(ev("badge.swipe", data={"holder": "Ana", "authorized": True}))
-    st.apply_event(ev("system.agent", host="DESK-01", data={"connected": True}))
-    st.apply_event(ev("auth.lock", host="DESK-01"))
     snap = st.snapshot()
     assert snap["armed"] and snap["last_badge"]["holder"] == "Ana"
-    assert snap["agents"]["DESK-01"] == {"connected": True, "locked": True, "isolated": False,
-                                         "suspended_pids": []}
-    st.apply_event(ev("auth.unlock", host="DESK-01"))
-    assert not st.snapshot()["agents"]["DESK-01"]["locked"]
     assert list(snap) == ["ts", "mode", "armed", "sensing", "occupancy", "zones", "links", "nodes",
-                          "agents", "calibration", "radio", "last_badge"]
+                          "calibration", "last_badge"]
     st.apply_event(ev("system.mode", data={"mode": "sim"}))
     assert st.mode == "sim"
     json.dumps(st.snapshot())
@@ -112,7 +95,7 @@ def test_reset_sim():
 
 
 def test_occupancy_property_matches_snapshot():
-    st = RoomState({}, HOSTS)
+    st = RoomState({})
     assert st.occupancy == 0
     st.set_sensing_fragment({"sensing": "ok", "occupancy": 2})
     assert st.occupancy == 2 == st.snapshot()["occupancy"]

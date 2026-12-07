@@ -20,7 +20,6 @@
   <a id="link-badge-top" href="badge.html" target="_blank" rel="noopener">Badge reader ↗</a>
   <div id="status">
     <span id="nodes-status"></span>
-    <span id="agent-status"></span>
     <span id="sensing-status"></span>
     <span id="conn-status">offline</span>
     <span id="audit-status"></span>
@@ -38,7 +37,6 @@
       </section>
       <div id="kpi-people" class="card kpi"><span class="kpi-label">People in room</span><span id="occupancy" class="kpi-value">—</span><span class="kpi-sub"></span></div>
       <div id="kpi-alerts" class="card kpi"><span class="kpi-label">Open alerts</span><span class="kpi-value">—</span><span class="kpi-sub"></span></div>
-      <div id="kpi-logins" class="card kpi"><span class="kpi-label">Logins checked</span><span class="kpi-value">—</span><span class="kpi-sub"></span></div>
       <div id="kpi-sensing" class="card kpi"><span class="kpi-label">Sensing</span><span class="kpi-value">—</span><span class="kpi-sub"></span></div>
     </div>
     <div id="live-cols">
@@ -63,23 +61,12 @@
       <aside id="incident-col">
         <div id="alert-card"><h2 id="alert-title">No active alert</h2></div>
         <section id="alert-queue" aria-labelledby="queue-heading" hidden><h3 id="queue-heading"></h3><ul></ul></section>
-        <section id="desk-card" class="card" aria-label="DESK-01">
-          <span class="mono">DESK-01</span>
-          <span id="desk-status"></span>
-          <span class="desk-actions">
-            <button id="btn-lock-desk01" type="button">Lock</button>
-            <button id="btn-release-desk01" type="button">Release</button>
-          </span>
-          <span id="desk-last"></span>
-        </section>
       </aside>
     </div>
   </section>
   <section id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" hidden>
     <div id="timeline-filters">
       <button type="button" class="chip-filter" data-layer="physical">physical</button>
-      <button type="button" class="chip-filter" data-layer="digital">digital</button>
-      <button type="button" class="chip-filter" data-layer="radio">radio</button>
       <button type="button" class="chip-filter" data-layer="response">response</button>
     </div>
     <ul id="timeline"></ul>

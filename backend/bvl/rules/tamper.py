@@ -29,9 +29,6 @@ except ImportError:                      # until B1.5 is merged
         def on_tick(self, now, st, ctx):
             return None
 
-        def on_auth_check(self, req, st, ctx):
-            return None
-
 CSF = ["DE.CM-02", "PR.IR"]
 DEFAULTS = {"silent_s": 2.0, "rate_drop_ratio": 0.2, "rssi_drop_db": 15, "shield_s": 2.0, "restore_s": 5.0}
 NODE_COOLDOWN_S = 30.0

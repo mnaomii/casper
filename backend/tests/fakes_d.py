@@ -26,10 +26,8 @@ class FakeCtx:
         self.events: list[dict] = []
         self.alerts: list[dict] = []
         self.emitted: list[dict] = []
-        self.commands: list[tuple] = []
         self._cooldowns: dict = {}
         self._n = 0
-        self._cmd_n = 0
 
     def now(self) -> float:
         return self.t
@@ -80,11 +78,6 @@ class FakeCtx:
                          related=related)
         self.alerts.append(ev)
         return ev
-
-    def command(self, host, cmd, args=None, reason="") -> str:
-        self._cmd_n += 1
-        self.commands.append((host, cmd))
-        return f"c_{self._cmd_n}"
 
     def recent(self, type_prefix, within_s, **match) -> list[dict]:
         out = []

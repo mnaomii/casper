@@ -434,36 +434,6 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 | `badge.swipe` | `{uid_hash, holder, authorized, known}` | Producer D (from `BADGE` line). `holder` is the name from `badges.yaml` or `"unknown"` |
 | `mmw.presence` | `{state, still_cm}` | stretch |
 
-**Digital (producer C unless noted)**
-| type | data |
-|---|---|
-| `auth.unlock` | `{user}`: Windows session unlocked on host |
-| `auth.lock` | `{user, by: "user"\|"bvl"}` |
-| `auth.attempt` | `{user, source_ip, kind: "web"\|"api"\|"windows", password_ok, event_id?, logon_type?}`: `event_id` / `logon_type` only for `kind: "windows"` (Windows Security log, C1.10; `logon_type` 10 = RDP) |
-| `auth.login` | `{user, source_ip, kind, decision: "allow"\|"deny", reason}` |
-| `auth.api_call` | `{key_id, source_ip, endpoint}`: `key_id` = first 8 chars of sha256(key) |
-| `auth.verified` | `{user, host, zone}`: severity info, producer C's Login-vs-Body rule (source `rule:login_vs_body`). "Login verified by physical presence" (scenario 1's green story) |
-| `usb.inserted` | `{drive, kind: "storage", volume_label, volume_serial_hash}`: producer D's agent module `usb_monitor`, source `agent:<host>`, `host` set. `volume_serial_hash` = salted sha256, first 8 hex chars |
-| `usb.removed` | `{drive}`: producer D's agent module `usb_monitor`, source `agent:<host>`, `host` set |
-| `usb.allowed` | `{host, drive, holder}`: severity info, producer D's USB-vs-Body rule (source `rule:usb_vs_body`). "USB drive inserted by badged user at desk" (no alert) |
-
-**Radio (producer D)**
-| type | data |
-|---|---|
-| `radio.deauth_burst` | `{count, window_s, node, bssid_hash, target_hash, reasons}` |
-| `radio.ap_seen` | **not an event**, scanner summary on the state channel |
-| `radio.rogue_ap` | `{ssid, bssid_hash, channel, security, expected_bssids}` |
-
-**Response (producer: backend command dispatcher, B; triggered by rules)**
-| type | data |
-|---|---|
-| `response.lock` | `{host, ok, detail, cmd_id}` |
-| `response.isolate` | `{host, ok, detail, cmd_id}` |
-| `response.release` | `{host, ok, detail, cmd_id, by: "operator"\|"rule"\|"failsafe"}`. `by: "failsafe"` = the desk agent's 10-minute auto-release (§17): the **agent** emits this event itself over `/ws/agent` with `cmd_id: null`, source `agent:<host>`, `data.csf: ["RC.RP"]`; B's hub then sets `isolated: false` for that host |
-| `response.suspend` | `{host, pid, process, ok, detail}` |
-| `response.deny_login` | `{user, source_ip, reason}` |
-| `response.failed` | `{cmd, host, error}` |
-
 **Alerts (producers: rules)**. All `alert.*` events have `severity` ≥ `medium`, plus:
 - `data.explanation`: one sentence a judge understands
 - `data.response`: what the system did, or `"alert only"`
@@ -478,12 +448,6 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 | `alert.badge_denied` | D | medium |
 | `alert.linger` | D | medium |
 | `alert.after_hours` | D | high |
-| `alert.usb_intrusion` | D | high |
-| `alert.deauth_flood` | D | high |
-| `alert.rogue_ap` | D | high |
-| `alert.login_no_body` | C | high |
-| `alert.unlock_no_body` | C | high |
-| `alert.bruteforce` | C | high |
 | `alert.sensing_blinded` | A | high |
 | `alert.node_offline` | A | medium |
 
@@ -856,14 +820,8 @@ Anything without a measurement is labelled "estimate" on slides.
 | `alert.tailgate`, `alert.ghost`, `alert.after_hours` | `PR.AA-06`, `DE.CM-02`, `DE.AE-03` |
 | `alert.badge_denied` | `PR.AA-06`, `DE.CM-02` |
 | `alert.linger` | `DE.CM-02`, `DE.CM-03` |
-| `alert.usb_intrusion` | `DE.CM-02`, `DE.CM-09`, `DE.AE-03` |
-| `alert.login_no_body`, `alert.unlock_no_body` | `PR.AA-03`, `DE.CM-03`, `DE.AE-03` |
-| `alert.bruteforce` | `PR.AA-03`, `DE.CM-01`, `DE.AE-02` |
-| `alert.deauth_flood`, `alert.rogue_ap` | `DE.CM-01`, `DE.AE-02` |
 | `alert.sensing_blinded`, `alert.node_offline` | `DE.CM-02`, `PR.IR` (resilience of the monitoring itself) |
-| `response.deny_login`, `response.lock` | `RS.MI-01` |
-| `response.suspend`, `response.isolate` | `RS.MI-01` |
-| `response.release`, `sensing.calibrated` (after tamper) | `RC.RP` |
+| `sensing.calibrated` (after tamper) | `RC.RP` |
 | incident report export | `RS.AN-03`, `RS.CO` |
 
 `PR.IR`, `RC.RP` and `RS.CO` are **category-level** ids (no `-NN` suffix). They are valid tags: `bvl.csf` keeps them in `CATEGORIES`, and `bvl.csf.check()` accepts any id found in `SUBCATEGORIES` **or** `CATEGORIES`.

@@ -224,9 +224,9 @@ def make_rt(mode):
     clock = Clock()
     room = {"ml_intruder": {"mode": mode}} if mode is not None else {}
     bus = EventBus(clock=clock)
-    state = RoomState({}, {}, clock=clock)
+    state = RoomState({}, clock=clock)
     bus.add_listener(state.apply_event)
-    return Runtime(root=Path("."), token="t", salt="s", room_cfg=room, hosts_cfg={}, rules_cfg={}, bus=bus,
+    return Runtime(root=Path("."), token="t", salt="s", room_cfg=room, rules_cfg={}, bus=bus,
                    state=state, clock=clock)
 
 

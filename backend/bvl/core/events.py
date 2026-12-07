@@ -10,12 +10,11 @@ except ImportError:  # D's module may not exist yet; B6.6 checks ids in CI later
     logging.getLogger("bvl").warning("bvl.csf missing: CSF ids in events are not checked")
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
-LAYERS = ("physical", "digital", "radio", "response", "system")
+LAYERS = ("physical", "response", "system")
 
 _PREFIX_LAYER = {
     "zone": "physical", "door": "physical", "badge": "physical", "sensing": "physical", "mmw": "physical",
-    "auth": "digital", "usb": "digital",
-    "radio": "radio", "response": "response", "system": "system",
+    "response": "response", "system": "system",
 }
 
 

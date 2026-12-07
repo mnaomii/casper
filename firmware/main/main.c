@@ -9,11 +9,8 @@
 #if CONFIG_BVL_ENABLE_BADGE
 #include "bvl_badge.h"
 #endif
-#if CONFIG_BVL_ENABLE_RADIOWATCH
-#include "bvl_radiowatch.h"
-#endif
 
-#if CONFIG_BVL_ENABLE_BADGE || CONFIG_BVL_ENABLE_RADIOWATCH
+#if CONFIG_BVL_ENABLE_BADGE
 static void report_start_error(const char *what, esp_err_t err)
 {
     if (err != ESP_OK) {
@@ -33,8 +30,5 @@ void app_main(void)
     if (bvl_node_id() == 0) {               // the RC522 is wired to node 0 only
         report_start_error("badge", bvl_badge_start());
     }
-#endif
-#if CONFIG_BVL_ENABLE_RADIOWATCH
-    report_start_error("radiowatch", bvl_radiowatch_start());   // Wi-Fi is up after bvl_csi_start()
 #endif
 }

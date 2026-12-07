@@ -4,21 +4,12 @@ from starlette.websockets import WebSocketDisconnect
 
 import bvl.core.api as api
 from app import create_app
-from bvl.core.engine import Decision, Rule, RuleEngine
 
 AUTH = {"Authorization": "Bearer t"}
-REQ = {"user": "ana", "source_ip": "192.168.43.23", "kind": "web"}
-WRITES = ["/api/ingest/lines", "/api/auth/check", "/api/control/arm", "/api/control/disarm",
+WRITES = ["/api/ingest/lines", "/api/control/arm", "/api/control/disarm",
           "/api/control/calibrate_empty", "/api/control/calibrate_zone", "/api/control/scan_start", "/api/control/scan_stop",
           "/api/control/reset_count",
-          "/api/control/channel", "/api/control/record", "/api/radio/aps"]
-
-
-class DenyAll(Rule):
-    name = "deny_all"
-
-    def on_auth_check(self, req, st, ctx):
-        return Decision("deny", "No one is physically at the desk")
+          "/api/control/channel", "/api/control/record"]
 
 
 class FakeSensing:
@@ -78,35 +69,6 @@ def test_writes_need_token(client, path):
     assert client.post(path, content=b"{bad json", headers={"Authorization": "Bearer nope"}).status_code == 401
 
 
-def test_auth_check_allow_without_rules(client, rt):
-    rt.engine = RuleEngine(rt, [])  # independent of which rules bvl.rules registers
-    r = client.post("/api/auth/check", json=REQ, headers=AUTH)
-    assert r.json() == {"decision": "allow", "reason": "no rule objected"}
-
-
-def test_auth_check_deny(client, rt):
-    rt.engine = RuleEngine(rt, [DenyAll()])
-    r = client.post("/api/auth/check", json={**REQ, "host_hint": "DESK-01"}, headers=AUTH)
-    assert r.json() == {"decision": "deny", "reason": "No one is physically at the desk"}
-    assert events(client, "response.deny_login")
-
-
-@pytest.mark.parametrize("body", [{**REQ, "kind": "ssh"}, {"user": "ana"}, {**REQ, "user": 5}, [REQ], "x"])
-def test_auth_check_bad_body_422(client, body):
-    assert client.post("/api/auth/check", json=body, headers=AUTH).status_code == 422
-
-
-def test_auth_check_malformed_json_422(client):
-    assert client.post("/api/auth/check", content=b"{nope", headers=AUTH).status_code == 422
-
-
-@pytest.mark.parametrize("engine", [None, object()])
-def test_auth_check_fails_closed(client, rt, engine):
-    rt.engine = engine
-    r = client.post("/api/auth/check", json=REQ, headers=AUTH)
-    assert (r.status_code, r.json()) == (200, {"decision": "deny", "reason": "policy engine error"})
-
-
 def test_arm_disarm(client):
     r = client.post("/api/control/arm", headers=AUTH)
     assert r.json()["armed"] is True and client.get("/api/state").json()["armed"] is True
@@ -143,13 +105,6 @@ def test_csf_fallback(client, monkeypatch):
 def test_csf_coverage(client):
     r = client.get("/api/csf/coverage")
     assert r.status_code == 200 and r.json()["rows"] and "functions" in r.json()
-
-
-def test_radio_aps(client):
-    ap = {"ssid": "Lab", "bssid_hash": "ab12", "known": True, "channel": 6}
-    assert client.post("/api/radio/aps", json={"aps": [ap]}, headers=AUTH).json() == {"ok": True}
-    assert client.get("/api/state").json()["radio"]["aps"] == [ap]
-    assert client.post("/api/radio/aps", json={"aps": {"x": 1}}, headers=AUTH).status_code == 422
 
 
 def test_calibrate_without_sensing_503(client, rt):

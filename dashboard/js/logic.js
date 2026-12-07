@@ -1,4 +1,4 @@
-export const LAYER_ICON = {physical: "🚶", digital: "💻", radio: "📡", response: "🛡", system: "⚙"};
+export const LAYER_ICON = {physical: "🚶", response: "🛡", system: "⚙"};
 export const SEV_WORD = {info: "INFO", low: "LOW", medium: "MED", high: "HIGH", critical: "CRIT"};
 const RANK = {info: 0, low: 1, medium: 2, high: 3, critical: 4};
 export const layerOf = (ev) => ev.layer;
@@ -6,24 +6,15 @@ export const severityRank = (sev) => RANK[sev] ?? 0;
 export const hhmmss = (ts) => new Date(ts * 1000).toTimeString().slice(0, 8);
 export const modeClass = (mode) => `mode-${mode === "replay" || mode === "sim" ? mode : "live"}`;
 export const sensingClass = (s) => (s === "uncalibrated" || s === "blinded" ? "bad" : s === "calibrating" || s === "replay" ? "warn" : "ok");
-export const agentStatus = (a) => (!a.connected ? "disconnected" : a.isolated ? "isolated" : a.locked ? "locked" : "connected");
 
 // --- B2.12 Logs vs Body ---
-// Alerts and command results inherit the digital layer but are not log lines (an alert row once showed "✓ verified").
-export const isLogEvent = (ev) => !/^(alert|response)\./.test(ev.type) &&
-  (ev.layer === "digital" || ev.layer === "radio" || ev.type === "badge.swipe");
+// The only log the room is checked against is the badge reader.
+export const isLogEvent = (ev) => ev.type === "badge.swipe";
 const q = (v) => (v === undefined || v === null || v === "" ? "?" : v);
-const octet = (ip) => (typeof ip === "string" && ip.includes(".") ? ip.split(".").pop() : "?");
 export function logSays(ev) {
   const d = ev.data || {};
   switch (ev.type) {
     case "badge.swipe": return `Badge${d.emulated ? " (emulated)" : ""}: ${q(d.holder)} (${d.authorized ? "authorized" : "denied"})`;
-    case "auth.unlock": return `Unlock ${q(ev.host)} (${q(d.user)})`;
-    case "auth.lock": return `Lock ${q(ev.host)} (${q(d.user)})`;
-    case "auth.login": return `Login ${q(d.user)} from .${octet(d.source_ip)} (${q(d.decision)})`;
-    case "auth.attempt": return `Login attempt ${q(d.user)} from .${octet(d.source_ip)}`;
-    case "usb.inserted": return `USB inserted ${q(d.drive)} on ${q(ev.host)}`;
-    case "usb.removed": return `USB removed ${q(d.drive)} on ${q(ev.host)}`;
     case "door.cross": return `Door crossing ${d.direction === "out" ? "out" : "in"}`;
     case "zone.enter": return `Someone entered ${zoneName(q(ev.zone))}`;
     case "zone.exit": return `Someone left ${zoneName(q(ev.zone))}`;
@@ -34,15 +25,9 @@ export const zoneName = (id) => String(id).charAt(0).toUpperCase() + String(id).
 export const doorCrossings = (ev, events) =>
   events.filter((e) => e.type === "door.cross" && e.data?.direction === "in" && e.ts >= ev.ts && e.ts <= ev.ts + 10).length;
 export function roomSays(ev, events = []) {
-  const bc = ev.data?.body_check;
-  if (ev.type === "badge.swipe") {
-    const n = doorCrossings(ev, events);
-    return n >= 1 ? `${n} in at door` : "Door: no crossing";
-  }
-  if (!bc) return "—";
-  if (bc.sensing !== "ok") return `Sensing ${bc.sensing}`;
-  if (bc.zone == null) return "No zone bound";
-  return bc.body === true ? `${zoneName(bc.zone)}: person` : bc.body === false ? `${zoneName(bc.zone)}: EMPTY` : "—";
+  if (ev.type !== "badge.swipe") return "—";
+  const n = doorCrossings(ev, events);
+  return n >= 1 ? `${n} in at door` : "Door: no crossing";
 }
 export function buildEvidenceMap(events) {
   const m = new Map(), acked = ackedIds(events);
@@ -55,19 +40,15 @@ export function buildEvidenceMap(events) {
 }
 // B2.20: short human verdicts instead of rule ids.
 const VERDICT = {tailgate: "Tailgate", ghost: "Entry, no badge", after_hours: "Movement while armed", badge_denied: "Badge denied",
-  linger: "Lingering", usb_intrusion: "USB, nobody badged", login_no_body: "Login, desk empty", unlock_no_body: "Unlock, desk empty",
-  bruteforce: "Password guessing", sensing_blinded: "Sensing blinded", node_offline: "Node offline",
-  deauth_flood: "Deauth flood", rogue_ap: "Rogue access point"};
+  linger: "Lingering", sensing_blinded: "Sensing blinded", node_offline: "Node offline"};
 export const verdictLabel = (type) => {
   const k = String(type).replace(/^alert\./, "");
   return VERDICT[k] ?? k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 };
 export function checkMark(ev, evidence = new Map(), events = []) {
-  const bc = ev.data?.body_check;
   const bad = evidence.get(ev.id);
   if (bad) return {kind: "bad", mark: "✗", ...bad, label: verdictLabel(bad.alertType) + (bad.acked ? " · acked" : "")};
-  if (bc && bc.sensing !== "ok") return {kind: "warn", mark: "⚠", label: "can't verify"};
-  if (bc?.body === true || (ev.type === "badge.swipe" && doorCrossings(ev, events) === 1)) return {kind: "ok", mark: "✓", label: "verified"};
+  if (ev.type === "badge.swipe" && doorCrossings(ev, events) === 1) return {kind: "ok", mark: "✓", label: "verified"};
   return {kind: "na", mark: "—", label: ""};
 }
 
@@ -173,7 +154,6 @@ export function doorMarker(side, sideM) {
 export const polygonPoints = (poly, sideM) => poly.map((p) => toPx(p, sideM).join(",")).join(" ");
 export const linkState = (l) => (!l || l.z == null ? "none" : l.z < 3 ? "ok" : l.z < 5 ? "warn" : "hot");
 export const zoneFill = (z) => (z?.occupied ? "occupied" : z?.presumed ? "presumed" : "empty");
-export const agentLook = (a) => ({locked: !!a?.locked, isolated: !!a?.isolated, status: a ? agentStatus(a) : "disconnected"});
 
 export const isFreshDoorEvent = (ev, nowSec) => ev.type === "door.cross" && nowSec - ev.ts <= 5;
 
@@ -245,8 +225,6 @@ export function liveKpis(events, state, nowSec) {
   const open = alerts.filter((e) => !acked.has(e.id));
   const worst = open.reduce((w, e) => (severityRank(e.severity) > severityRank(w) ? e.severity : w), "info");
   const swipes = events.filter((e) => e.type === "badge.swipe" && nowSec - e.ts <= 600).length;
-  const verified = events.filter((e) => e.type === "auth.verified").length;
-  const denied = events.filter((e) => e.type === "alert.login_no_body").length;
   const nodes = Object.values(state?.nodes || {});
   const sv = sensingView(state);
   const unverified = !!state?.sensing && !sv.trusted;
@@ -254,7 +232,6 @@ export function liveKpis(events, state, nowSec) {
     people: {value: state?.occupancy ?? "—", trust: unverified ? "unverified" : "",
       sub: unverified ? `unverified: sensing ${sv.word}` : `${plural(swipes, "badge swipe")} in the last 10 min`},
     alerts: {value: open.length, sev: open.length ? worst : "", sub: `${alerts.length} total · ${alerts.length - open.length} acknowledged`},
-    logins: {value: verified + denied, sub: `${verified} verified · ${denied} denied`},
     sensing: state?.mode === "sim" && sv.trusted
       ? {value: "—", sev: "", sub: "SIM mode: no sensor nodes"}
       : {value: nodes.length ? `${nodes.filter((n) => n.online).length}/${nodes.length}` : "—", sev: sv.cls === "bad" ? "high" : "",
@@ -279,34 +256,10 @@ export function blindedNodes(events) {
   }
   return out;
 }
-// Command results the agent hub publishes for a host: lock, isolate, suspend, release, or their failure.
-const RESULT = new Set(["response.lock", "response.isolate", "response.suspend", "response.release", "response.failed"]);
-export const commandResults = (events, host, from = -Infinity, to = Infinity) =>
-  events.filter((e) => RESULT.has(e.type) && (e.host ?? e.data?.host) === host && e.ts >= from && e.ts <= to);
-export const resultOk = (e) => e.type !== "response.failed" && e.data?.ok !== false;
-const resultText = (e) => {
-  const why = resultOk(e) ? "" : e.data?.error || e.data?.detail || "";
-  return why ? `${e.title}: ${why}` : e.title;
-};
-const AGENT_ACTION = /\b(lock|isolat|suspend|releas)/i;
-// The rule's planned response is not proof the agent did it: show the command results that followed the alert.
-export function responseOutcome(alert, events) {
+// The rule's planned response, as it wrote it.
+export function responseOutcome(alert) {
   const planned = alert?.data?.response;
-  if (!planned) return null;
-  if (!alert.host || !AGENT_ACTION.test(planned)) return {kind: "plan", text: `Response: ${planned}`};
-  // results until the next alert on the same host takes over (its lock is its own), at most 60 s
-  const next = events.find((e) => isAlert(e) && e.host === alert.host && e.ts > alert.ts + 2);
-  const rs = commandResults(events, alert.host, alert.ts - 2, Math.min(alert.ts + 60, next ? next.ts - 2 : Infinity));
-  if (!rs.length) return {kind: "pending", text: `Response: ${planned}, waiting for the agent`};
-  const failed = rs.filter((e) => !resultOk(e));
-  const shown = failed.length ? failed : rs;
-  return {kind: failed.length ? "failed" : "ok", text: `Response: ${[...new Set(shown.map(resultText))].join(" · ")} (${hhmmss(shown.at(-1).ts)})`};
-}
-const AGENT_WORD = {disconnected: "Agent not connected", connected: "Agent connected", locked: "Locked", isolated: "Isolated"};
-export function deskLine(agent, events, host) {
-  const status = agent ? agentStatus(agent) : "disconnected";
-  const r = commandResults(events, host).at(-1);
-  return {status, text: AGENT_WORD[status], last: r ? `Last command: ${resultText(r)} at ${hhmmss(r.ts)}` : "", lastOk: r ? resultOk(r) : null};
+  return planned ? {kind: "plan", text: `Response: ${planned}`} : null;
 }
 // --- B2.21 Alert flow ---
 // Open (unacknowledged) alerts, worst first, newest first within a severity.

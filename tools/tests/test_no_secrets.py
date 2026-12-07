@@ -84,18 +84,3 @@ def _walk_keys(node, found: list) -> None:
     elif isinstance(node, list):
         for item in node:
             _walk_keys(item, found)
-
-
-def test_portal_users_only_hashes():
-    path = REPO / "config" / "portal_users.yaml"
-    if not path.exists():
-        pytest.skip("config/portal_users.yaml does not exist yet (C2.1)")
-    yaml = pytest.importorskip("yaml")
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    pairs: list = []
-    _walk_keys(data, pairs)
-    assert not [k for k, _ in pairs if k == "password"], "plaintext 'password' key in portal_users.yaml"
-    hashes = [(k, v) for k, v in pairs if k == "password_hash"]
-    assert hashes, "no password_hash entries found"
-    for _, value in hashes:
-        assert isinstance(value, str) and HASH_FORMAT.match(value), f"bad password_hash format: {value!r}"

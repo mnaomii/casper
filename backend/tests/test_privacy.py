@@ -29,14 +29,6 @@ def test_hash_id(value, expected):
     assert privacy.hash_id(value) == expected
 
 
-def test_display_name():
-    assert privacy.display_name("ff:ff:ff:ff:ff:ff") == "broadcast"
-    assert privacy.display_name("AA:BB:CC:DD:EE:FF", own={"aa:bb:cc:dd:ee:ff": "N0"}) == "N0"
-    out = privacy.display_name("11:22:33:44:55:66", own={})
-    assert out == privacy.hash_mac("11:22:33:44:55:66")
-    assert len(out) == 8 and int(out, 16) >= 0
-
-
 def test_invalid_inputs():
     with pytest.raises(ValueError):
         privacy.hash_mac("xyz")
@@ -58,13 +50,6 @@ def test_salt_from_env_file(monkeypatch, tmp_path):
     monkeypatch.setattr(privacy, "REPO_ROOT", tmp_path)
     (tmp_path / ".env").write_text('# c\n\nOTHER=1\nBVL_SALT="filesalt"\n')
     assert privacy.get_salt() == "filesalt"
-
-
-def test_load_own_devices(tmp_path):
-    f = tmp_path / "radio.yaml"
-    f.write_text('own_devices:\n  - {name: "N0", mac: "AA:BB:CC:00:00:00"}\n')
-    assert privacy.load_own_devices(str(f)) == {"aa:bb:cc:00:00:00": "N0"}
-    assert privacy.load_own_devices(str(tmp_path / "missing.yaml")) == {}
 
 
 def test_find_raw_macs():
