@@ -19,12 +19,10 @@ function summary(text, cls) {
 }
 
 async function run() {
-  const lock = $("pf-test-lock").checked; // a real lock: only on this explicit tick
-  const headers = lock ? {Authorization: `Bearer ${$("pf-token").value}`} : {};
   $("pf-rows").replaceChildren();
   summary("running...", "");
   try {
-    const r = await fetch(lock ? "/api/preflight?test_lock=1" : "/api/preflight", {headers});
+    const r = await fetch("/api/preflight");
     if (!r.ok) throw new Error(r.status === 404 ? "endpoint /api/preflight not available (404)" : `HTTP ${r.status}`);
     const {checks} = await r.json();
     $("pf-rows").replaceChildren(...checks.map(row));

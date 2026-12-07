@@ -1,4 +1,0 @@
-version: "0.1.0"
-description: "Deauth/disassoc watcher (headers only) for Body-vs-Logs"
-dependencies:
-  idf: ">=5.3"

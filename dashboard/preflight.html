@@ -12,7 +12,6 @@
   button { background: #f2b544; border-color: #f2b544; color: #1f1503; font-weight: 600; min-height: 32px; cursor: pointer; }
   :focus-visible { outline: 2px solid #f2b544; outline-offset: 2px; }
   label { display: block; margin: 12px 0 4px; color: #8b919a; }
-  #pf-test-lock { width: 16px; height: 16px; vertical-align: middle; }
   #pf-summary { font-size: 22px; font-weight: 600; margin: 16px 0 12px; }
   #pf-summary.pf-ok { color: #3fd69a; }
   #pf-summary.pf-fail { color: #ff5a5f; }
@@ -27,8 +26,6 @@
 <body>
 <h1>Preflight</h1>
 <button id="pf-run" type="button">Run preflight</button>
-<label><input type="checkbox" id="pf-test-lock"> also test lock: locks DESK-01's screen</label>
-<label>Token (only needed for the lock test): <input type="password" id="pf-token" autocomplete="off"></label>
 <div id="pf-summary">-</div>
 <table><tbody id="pf-rows"></tbody></table>
 <script type="module" src="js/preflight.js"></script>

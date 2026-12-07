@@ -35,11 +35,11 @@ TX_PATTERNS = (
 # because the team has one ESP32. It must never gain a transmit call
 # (TX_PATTERNS still apply to it).
 RX_CB_PATTERN = "esp_wifi_set_promiscuous_rx_cb"
-RX_CB_ALLOWED_PARTS = ("bvl_radiowatch", "flipper", "ble_spam")
+RX_CB_ALLOWED_PARTS = ("flipper", "ble_spam")
 RX_CB_ALLOWED_FILES = ("firmware/components/bvl_csi/bvl_ext.c",)
-TX_DIRS = ("firmware", "backend", "agent", "tools", "radio", "portal")
+TX_DIRS = ("firmware", "backend", "tools")
 INFERENCE_WORDS = ("emotion", "gait", "stress_level", "breathing", "heart_rate", "face_recog")
-INFERENCE_DIRS = ("backend/bvl", "firmware/components", "agent", "tools")
+INFERENCE_DIRS = ("backend/bvl", "firmware/components", "tools")
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 
@@ -95,20 +95,7 @@ def check_g1_no_tx_code(root: Path) -> tuple[str, str]:
                     hits.append(f"{rel} ({pat})")
     if hits:
         return FAIL, "transmit/attack code found: " + ", ".join(hits)
-    return PASS, "no transmit/attack code; promiscuous rx callback only in bvl_radiowatch and bvl_ext.c"
-
-
-def check_g2_radiowatch_headers_only(root: Path) -> tuple[str, str]:
-    f = root / "firmware/components/bvl_radiowatch/src/bvl_radiowatch.c"
-    if not f.is_file():
-        return WARN, "bvl_radiowatch.c missing (D4.1a not built yet)"
-    text = _read(f)
-    if "WIFI_PROMIS_FILTER_MASK_MGMT" not in text:
-        return FAIL, "radiowatch lacks WIFI_PROMIS_FILTER_MASK_MGMT"
-    for bad in ("WIFI_PROMIS_FILTER_MASK_DATA", "WIFI_PROMIS_FILTER_MASK_ALL"):
-        if bad in text:
-            return FAIL, f"radiowatch uses {bad}"
-    return PASS, "radiowatch filters management frames only"
+    return PASS, "no transmit/attack code; promiscuous rx callback only in bvl_ext.c"
 
 
 def check_g3_no_inference(root: Path) -> tuple[str, str]:
@@ -144,13 +131,6 @@ def check_g4_hashing(root: Path) -> tuple[str, str]:
     return PASS, "privacy.py has hash_mac/hash_id, no raw MAC in data/*.jsonl"
 
 
-def _own_macs(root: Path) -> set[str]:
-    f = root / "config/radio.yaml"
-    if not f.is_file():
-        return set()
-    return {m.lower() for m in MAC_RE.findall(_read(f))}
-
-
 def check_g5_recordings(root: Path) -> tuple[str, str]:
     if "recordings/" not in _gitignore_lines(root):
         return FAIL, ".gitignore has no 'recordings/' line"
@@ -162,7 +142,7 @@ def check_g5_recordings(root: Path) -> tuple[str, str]:
         for p in sorted(fx.glob("*.jsonl")):
             if [m for m in MAC_RE.findall(_read(p)) if m.lower() != BROADCAST]:
                 return FAIL, f"raw MAC in CI fixture {p.name}"
-    allowed = _own_macs(root) | {BROADCAST}
+    allowed = {BROADCAST}
     foreign = 0
     files = set()
     rec = root / "recordings"
@@ -204,18 +184,6 @@ def check_g7_privacy_doc(root: Path) -> tuple[str, str]:
     return PASS, "privacy.md has retention and notice wording"
 
 
-def check_g8_attack_safety(root: Path) -> tuple[str, str]:
-    d = root / "tools/attack"
-    if not d.is_dir():
-        return WARN, "tools/attack/ missing"
-    if not (d / "_safety.py").is_file():
-        return FAIL, "tools/attack/_safety.py missing"
-    bad = [p.name for p in sorted(d.glob("*.py")) if p.name != "_safety.py" and "_safety" not in _read(p)]
-    if bad:
-        return FAIL, "attack scripts without _safety: " + ", ".join(bad)
-    return PASS, "every attack script uses _safety"
-
-
 def check_g10_env_ignored(root: Path) -> tuple[str, str]:
     if ".env" not in _gitignore_lines(root):
         return FAIL, ".gitignore has no '.env' line"
@@ -227,22 +195,8 @@ def check_g10_env_ignored(root: Path) -> tuple[str, str]:
     return PASS, ".env ignored and untracked"
 
 
-def check_g11_radio_replay(root: Path) -> tuple[str, str]:
-    f = root / "tools/radio_replay.py"
-    if not f.is_file():
-        return FAIL, "tools/radio_replay.py missing"
-    text = _read(f)
-    missing = [w for w in ("origin", "replay", "--synthetic") if w not in text]
-    if missing:
-        return FAIL, "radio_replay.py lacks: " + ", ".join(missing)
-    return PASS, "radio_replay.py labels origin=replay and has --synthetic"
-
-
 def check_g12_placeholders(root: Path) -> tuple[str, str]:
     found = []
-    r = root / "config/radio.yaml"
-    if r.is_file() and "aa:bb:cc:dd:ee:ff" in _read(r).lower():
-        found.append("config/radio.yaml (placeholder BSSID)")
     b = root / "config/badges.yaml"
     if b.is_file() and "TODO(D1.5" in _read(b):
         found.append("config/badges.yaml (TODO(D1.5))")
@@ -252,10 +206,9 @@ def check_g12_placeholders(root: Path) -> tuple[str, str]:
 
 
 CHECKS = [
-    check_g1_no_tx_code, check_g2_radiowatch_headers_only, check_g3_no_inference,
+    check_g1_no_tx_code, check_g3_no_inference,
     check_g4_hashing, check_g5_recordings, check_g6_retention, check_g7_privacy_doc,
-    check_g8_attack_safety, check_g10_env_ignored,
-    check_g11_radio_replay, check_g12_placeholders,
+    check_g10_env_ignored, check_g12_placeholders,
 ]
 
 

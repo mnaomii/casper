@@ -1,5 +1,5 @@
 import {store} from "./store.js";
-import {modeClass, sensingView, agentStatus, blindedNodes} from "./logic.js";
+import {modeClass, sensingView, blindedNodes} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -28,18 +28,6 @@ export function initTopbar() {
     d.dataset.status = blind.has(String(n)) ? "blinded" : info ? (info.online ? "online" : "offline") : "unknown";
     d.title = `Node ${n}: ${d.dataset.status}`;
     nodes.append(d);
-  }
-
-  const ag = $("#agent-status");
-  const hosts = Object.entries(st.agents || {});
-  ag.replaceChildren();
-  if (!hosts.length) ag.textContent = "Agent: none";
-  for (const [host, a] of hosts) {
-    const s = agentStatus(a);
-    const c = el("span", "agent-chip", `${host} ${s}`);
-    c.dataset.host = host;
-    c.dataset.status = s;
-    ag.append(c);
   }
 
   const sn = $("#sensing-status");

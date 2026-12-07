@@ -17,7 +17,7 @@ HEADINGS = [
     "## Limits",
 ]
 # Rows from the card and from the response rows of contract 24.2 (the parser reads alert rows only).
-EXTRA_IDS = {"PR.PS-04", "GV.OC", "ID.AM", "ID.IM", "RS.MI-01", "RC.RP"}
+EXTRA_IDS = {"PR.PS-04", "GV.OC", "ID.AM", "ID.IM", "RC.RP"}
 
 
 def _text() -> str:
@@ -91,9 +91,9 @@ def test_tested_by_files_exist(i):
         assert any(c.is_file() for c in candidates), f"{i}: {name} not found"
 
 
-def test_scenario_section_has_six_lines():
+def test_scenario_section_has_four_lines():
     body = _text().split("## Scenario to Function")[1].split("## Slide content")[0]
-    assert len(re.findall(r"^\d\. ", body, re.M)) == 6
+    assert len(re.findall(r"^\d\. ", body, re.M)) == 4
 
 
 def test_slide_has_six_function_bullets():

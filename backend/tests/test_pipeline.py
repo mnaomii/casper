@@ -4,14 +4,12 @@ import sys
 import pytest
 
 from bvl.ingest import pipeline as pl
-from bvl.ingest.parser import BadgeRecord, CsiRecord, HbRecord, MgmtRecord, MgmtSumRecord, MmwRecord
+from bvl.ingest.parser import BadgeRecord, CsiRecord, HbRecord, MmwRecord
 from bvl.ingest.pipeline import IngestPipeline
 
 CSI = "CSI,1,0,1234,-45,-92,11,1,0,0,11,5000123,0,8,0102030405060708"
 HB = "HB,2,5000000,17,180000,900,3,2700,11,esp32,0.1.0"
 BADGE = "BADGE,0,123456,04A1B2C3"
-MGMT = "MGMT,1,123456,DEAUTH,-60,aa:bb:cc:dd:ee:ff,11:22:33:44:55:66,11:22:33:44:55:66,7"
-MGMTSUM = "MGMTSUM,1,123456,12,0,3"
 MMW = "MMW,0,123456,2,0,0,85,40"
 LOG = "LOG,2,W,ACK CH 11"
 
@@ -30,13 +28,11 @@ class FakeSensing:
 
 class Hooks:
     def __init__(self):
-        self.badge, self.mgmt, self.mgmtsum = [], [], []
+        self.badge = []
 
     def kwargs(self):
         return {
             "badge_hook": lambda rec, emit: self.badge.append((rec, emit)),
-            "mgmt_hook": lambda rec, emit: self.mgmt.append((rec, emit)),
-            "mgmtsum_hook": lambda rec, emit: self.mgmtsum.append((rec, emit)),
         }
 
 
@@ -57,20 +53,16 @@ def test_sensing_records(rig):
     p.feed_line(12.0, "COM7", MMW)
     kinds = [(type(r), ts) for r, ts in sensing.calls]
     assert kinds == [(CsiRecord, 10.0), (HbRecord, 11.0), (MmwRecord, 12.0)]
-    assert hooks.badge == hooks.mgmt == hooks.mgmtsum == []
+    assert hooks.badge == []
 
 
 def test_hooks(rig):
     sensing, hooks, p = rig
     p.feed_line(1.0, "COM5", BADGE)
-    p.feed_line(1.0, "COM5", MGMT)
-    p.feed_line(1.0, "COM5", MGMTSUM)
     assert len(hooks.badge) == 1 and isinstance(hooks.badge[0][0], BadgeRecord)
     assert hooks.badge[0][1] is _emit
-    assert isinstance(hooks.mgmt[0][0], MgmtRecord) and hooks.mgmt[0][1] is _emit
-    assert isinstance(hooks.mgmtsum[0][0], MgmtSumRecord)
     assert sensing.calls == []
-    assert p.counts["badge"] == p.counts["mgmt"] == p.counts["mgmtsum"] == 1
+    assert p.counts["badge"] == 1
 
 
 def test_log(rig, caplog):

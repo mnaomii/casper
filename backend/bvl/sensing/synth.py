@@ -196,8 +196,6 @@ def fixture_lines() -> list[str]:
         ",".join(fields),
         hb,
         "BADGE,0,123456,04A1B2C3",
-        "MGMT,1,123456,DEAUTH,-60,aa:bb:cc:dd:ee:ff,11:22:33:44:55:66,11:22:33:44:55:66,7",
-        "MGMTSUM,1,123456,12,0,3",
         "MMW,0,123456,2,0,0,85,40",
         "LOG,2,I,PONG",
         "rst:0x1 (POWERON_RESET)",

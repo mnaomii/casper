@@ -8,7 +8,7 @@ from bvl.core import sim
 from bvl.core.engine import RuleEngine
 
 AUTH = {"Authorization": "Bearer t"}
-NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "radio"]
+NAMES = ["normal", "tailgate", "ghost", "blind"]
 
 
 @pytest.fixture
@@ -45,10 +45,10 @@ def test_all_scenarios_listed_and_duration(client):
     assert sim.scenario_duration("tailgate") == 4.5
 
 
-def test_ghost_usb_order(rt, fast):
-    asyncio.run(sim.run_scenario(rt, "ghost_usb"))
-    got = [t for t in types(rt) if t in ("door.cross", "zone.enter", "usb.inserted")]
-    assert got == ["door.cross", "zone.enter", "usb.inserted"]
+def test_ghost_order(rt, fast):
+    asyncio.run(sim.run_scenario(rt, "ghost"))
+    got = [t for t in types(rt) if t in ("badge.swipe", "door.cross", "zone.enter")]
+    assert got == ["door.cross", "zone.enter"]
 
 
 def test_normal_end_state(rt, fast):
@@ -64,16 +64,9 @@ def test_blind_sets_sensing(rt, fast):
 
 
 def test_reset_clears_zones(rt, fast):
-    asyncio.run(sim.run_scenario(rt, "ghost_usb"))
+    asyncio.run(sim.run_scenario(rt, "ghost"))
     asyncio.run(sim.run_scenario(rt, "blind"))
     assert not rt.state.snapshot()["zones"]["desk"]["occupied"]
-
-
-def test_radio_lines_fed_as_sim(rt, fast):
-    calls = []
-    rt.ingest = type("I", (), {"feed_line": lambda self, line, origin="live": calls.append(origin)})()
-    asyncio.run(sim.run_scenario(rt, "radio"))
-    assert calls == ["sim"] * 35 and "radio.rogue_ap" in types(rt)
 
 
 def test_route_needs_token_and_sim_mode(client, rt):

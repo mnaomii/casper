@@ -12,7 +12,7 @@ def ev(t, **data):
 
 
 def test_normal_with_alert_fails():
-    out = rs.check_scenario("normal", [ev("auth.login", decision="allow"), ev("alert.tailgate")])
+    out = rs.check_scenario("normal", [ev("badge.swipe"), ev("door.cross"), ev("alert.tailgate")])
     assert out == ["unexpected alert.tailgate"]
 
 
@@ -20,12 +20,16 @@ def test_tailgate_without_alert_fails():
     assert rs.check_scenario("tailgate", [ev("door.cross")]) == ["missing alert.tailgate"]
 
 
-def test_wrong_decision_fails():
-    out = rs.check_scenario("empty_room", [ev("alert.login_no_body"), ev("auth.login", decision="allow")])
-    assert out == ["missing auth.login decision=deny"]
+def test_data_match():
+    rs.SCENARIOS["_t"] = {"need": [("badge.swipe", "authorized", False)]}
+    try:
+        assert rs.check_scenario("_t", [ev("badge.swipe", authorized=True)]) == ["missing badge.swipe authorized=False"]
+        assert rs.check_scenario("_t", [ev("badge.swipe", authorized=False)]) == []
+    finally:
+        del rs.SCENARIOS["_t"]
 
 
 def test_all_satisfied():
-    assert rs.check_scenario("normal", [ev("auth.login", decision="allow")]) == []
-    assert rs.check_scenario("ghost_usb", [ev("alert.ghost"), ev("alert.usb_intrusion")]) == []
+    assert rs.check_scenario("normal", [ev("badge.swipe"), ev("door.cross")]) == []
+    assert rs.check_scenario("ghost", [ev("alert.ghost")]) == []
     assert rs.check_scenario("blind", [ev("alert.sensing_blinded")]) == []

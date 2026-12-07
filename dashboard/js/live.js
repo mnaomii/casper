@@ -1,9 +1,9 @@
 import {store, onEvent, onState} from "./store.js";
-import {liveSummary, liveKpis, deskLine} from "./logic.js";
+import {liveSummary, liveKpis} from "./logic.js";
 
 const $ = (s) => document.querySelector(s);
 
-// B2.16 Live tab: summary sentence, KPI cards and the DESK-01 status line.
+// B2.16 Live tab: summary sentence and KPI cards.
 export function initLive() {
   const render = () => {
     const st = store.state;
@@ -15,16 +15,6 @@ export function initLive() {
       value.dataset.sev = v.sev ?? "";
       value.dataset.trust = sub.dataset.trust = v.trust ?? "";
       sub.textContent = v.sub;
-    }
-    // B2.19: the card shows the agent's real state and last command result; no agent, no buttons.
-    const d = deskLine(st?.agents?.["DESK-01"], store.events, "DESK-01");
-    $("#desk-status").textContent = d.text;
-    const last = $("#desk-last");
-    last.textContent = d.last;
-    last.dataset.ok = d.lastOk === null ? "" : String(d.lastOk);
-    for (const b of [$("#btn-lock-desk01"), $("#btn-release-desk01")]) {
-      b.disabled = d.status === "disconnected";
-      b.title = b.disabled ? "No agent connected on DESK-01" : "";
     }
   };
   onEvent(render);

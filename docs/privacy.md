@@ -5,15 +5,14 @@ This is what the demo does with data. It is designed to support GDPR principles.
 ## What we collect
 - Presence per zone, and a people count at the door.
 - The holder name of a badge swipe. Only demo cards are used.
-- Hashed radio addresses (MAC), hashed badge UIDs and hashed USB volume serials.
-- Events from our own laptops: login, lock and USB.
+- Hashed radio addresses (MAC) and hashed badge UIDs.
 
 ## What we do not collect
 - No images and no audio.
 - No identification of people from Wi-Fi or radio.
 - No gait or breathing identification.
 - No emotion or stress inference. The EU AI Act prohibits it at work (Art. 5).
-- No payloads of other people's Wi-Fi traffic. We read management-frame headers only.
+- No payloads of other people's Wi-Fi traffic.
 - No tracking of bystander devices over time.
 
 ## How identifiers are protected
@@ -21,8 +20,7 @@ This is what the demo does with data. It is designed to support GDPR principles.
 - This happens at ingestion, before anything is stored or shown.
 - A MAC is normalised to lowercase with colons. A badge UID is normalised to uppercase hex.
 - The salt lives in `.env` and never in git.
-- Our own devices are shown by name, from `config/radio.yaml`.
-- The radio and badge hooks emit only hashes.
+- The badge hook emits only hashes.
 
 ## Retention
 - Data is kept for at most 30 days.

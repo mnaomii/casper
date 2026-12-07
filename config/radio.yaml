@@ -1,9 +1,0 @@
-protected_ssids:
-  - ssid: "BVL-Corp"
-    # Own iPhone hotspot. Its BSSID changes on every hotspot restart: read it on a laptop joined to the hotspot
-    # (`netsh wlan show interfaces`, "AP BSSID") and update this list (and `TX 2` on both boards).
-    # HUMAN: the hotspot must be named BVL-Corp (shared contract); on 2026-12-05 evening it used another name.
-    known_bssids: ["d2:ff:fe:79:7b:f6"]   # own iPhone hotspot, channel 6 (2026-12-05 ~22:30)
-    security: "WPA2-Personal"             # one of: Open, WPA-Personal, WPA2-Personal, WPA3-Personal
-own_devices:                              # shown by name instead of hash
-  - {name: "N0", mac: "aa:bb:cc:00:00:00"}   # TODO(A): replace with node MACs

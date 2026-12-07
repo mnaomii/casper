@@ -10,15 +10,11 @@ from bvl import csf
 RULES_DIR = Path(__file__).resolve().parents[1] / "bvl" / "rules"
 CONTRACT = Path(__file__).resolve().parents[2] / "docs" / "00-SHARED-CONTRACT.md"
 
-D_FILES = ("badge_vs_body.py", "usb_vs_body.py", "radio.py")
+D_FILES = ("badge_vs_body.py",)
 D_ALERTS = {
-    "alert.tailgate", "alert.ghost", "alert.after_hours", "alert.badge_denied",
-    "alert.linger", "alert.usb_intrusion", "alert.deauth_flood", "alert.rogue_ap",
+    "alert.tailgate", "alert.ghost", "alert.after_hours", "alert.badge_denied", "alert.linger",
 }
-OTHER_ALERTS = {
-    "alert.login_no_body", "alert.unlock_no_body", "alert.bruteforce",
-    "alert.sensing_blinded", "alert.node_offline",
-}
+OTHER_ALERTS = {"alert.sensing_blinded", "alert.node_offline"}
 _ID_RE = re.compile(r"^(GV|ID|PR|DE|RS|RC)\.[A-Z]{2}(-\d{2})?$")
 _TICK_RE = re.compile(r"`([^`]+)`")
 

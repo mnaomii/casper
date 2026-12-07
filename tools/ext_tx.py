@@ -9,26 +9,57 @@ Usage (repo root, laptop joined to the hotspot):
     py tools\\ext_tx.py --to 172.20.10.1 --hz 50
     py tools\\ext_tx.py                       # --to defaults to the Wi-Fi default gateway (ipconfig)
 
-The target must be a private address (same rule as tools/attack/_safety.py): this only ever sends
-to the local hotspot.
+The target must be a private address: this only ever sends to the local hotspot.
 """
 
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import os
 import re
 import socket
 import subprocess
 import sys
 import time
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "attack"))
-
-from _safety import RefusedTarget, resolve_private  # noqa: E402
 
 REPORT_EVERY_S = 5.0
+
+
+class RefusedTarget(SystemExit):
+    """Raised (exit code 2) when the target is not a private address."""
+
+
+def _refuse(message: str) -> RefusedTarget:
+    print(message, file=sys.stderr)
+    return RefusedTarget(2)
+
+
+def is_private_addr(addr: str) -> bool:
+    """True if addr is a literal private/loopback IP address (False for anything else)."""
+    try:
+        return ipaddress.ip_address(addr).is_private
+    except ValueError:
+        return False
+
+
+def resolve_private(target: str) -> str:
+    """Resolve target; EVERY resolved address must be private. Returns the first address."""
+    try:
+        infos = socket.getaddrinfo(target, None)
+    except (socket.gaierror, UnicodeError, OSError):
+        raise _refuse(f"REFUSED: cannot resolve {target}.") from None
+    addrs: list[str] = []
+    for info in infos:
+        addr = str(info[4][0]).split("%", 1)[0]  # strip an IPv6 zone id
+        if addr not in addrs:
+            addrs.append(addr)
+    if not addrs:
+        raise _refuse(f"REFUSED: cannot resolve {target}.")
+    for addr in addrs:
+        if not is_private_addr(addr):
+            raise _refuse(f"REFUSED: {target} resolves to {addr}, which is not a private address.")
+    return addrs[0]
 
 
 def build_parser() -> argparse.ArgumentParser:

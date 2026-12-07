@@ -12,7 +12,7 @@ from bvl.core.state import RoomState
 if TYPE_CHECKING:  # later cards add these classes
     from bvl.core.ingest_glue import IngestGlue
 
-    RuleEngine = AgentHub = Recorder = object
+    RuleEngine = Recorder = object
 
 
 @dataclass
@@ -21,13 +21,11 @@ class Runtime:
     token: str
     salt: str
     room_cfg: dict
-    hosts_cfg: dict
     rules_cfg: dict
     bus: EventBus
     state: RoomState
     clock: Callable[[], float] = time.time
     engine: "RuleEngine | None" = None  # B1.5
-    hub: "AgentHub | None" = None  # B1.6
     recorder: "Recorder | None" = None  # B1.8
     sensing: object | None = None  # A's SensingEngine or None
     ingest: "IngestGlue | None" = None

@@ -5,11 +5,9 @@ Lines come from the serial source (A2.2), a replay (A2.5) or
 
 - ``CsiRecord``, ``HbRecord``, ``MmwRecord`` -> ``sensing.on_record(rec, recv_ts)``
 - ``BadgeRecord`` -> ``bvl.rules.badge_vs_body.handle_badge_record(rec, emit)``  (D, contract §10.4)
-- ``MgmtRecord`` -> ``bvl.rules.radio.handle_mgmt_record(rec, emit)``             (D)
-- ``MgmtSumRecord`` -> ``bvl.rules.radio.handle_mgmtsum_record(rec, emit)``       (D)
 - ``LogRecord`` -> logger ``bvl.fw`` and ``recent_logs``
 
-D's hooks are resolved lazily on first use; if the module or function does
+D's badge hook is resolved lazily on first use; if the module or function does
 not exist yet, one warning is logged and the record is dropped (no-op).
 Nothing raised by a hook or by the sensing engine ever escapes: ingest must
 not die.
@@ -30,8 +28,6 @@ from bvl.ingest.parser import (
     CsiRecord,
     HbRecord,
     LogRecord,
-    MgmtRecord,
-    MgmtSumRecord,
     MmwRecord,
     Record,
     parse_line,
@@ -42,13 +38,11 @@ fw_log = logging.getLogger("bvl.fw")
 
 _HOOKS = {
     "badge": ("bvl.rules.badge_vs_body", "handle_badge_record"),
-    "mgmt": ("bvl.rules.radio", "handle_mgmt_record"),
-    "mgmtsum": ("bvl.rules.radio", "handle_mgmtsum_record"),
 }
 
 _LOG_LEVELS = {"I": logging.INFO, "W": logging.WARNING, "E": logging.ERROR}
 
-_COUNT_KEYS = ("csi", "hb", "badge", "mgmt", "mgmtsum", "mmw", "log", "ignored")
+_COUNT_KEYS = ("csi", "hb", "badge", "mmw", "log", "ignored")
 
 
 def _noop(rec, emit) -> None:
@@ -70,10 +64,10 @@ def _resolve(module: str, name: str):
 
 class IngestPipeline:
     def __init__(self, sensing, emit: Callable[[dict], None], *,
-                 badge_hook=None, mgmt_hook=None, mgmtsum_hook=None):
+                 badge_hook=None):
         self.sensing = sensing
         self.emit = emit
-        self._hooks: dict[str, Callable | None] = {"badge": badge_hook, "mgmt": mgmt_hook, "mgmtsum": mgmtsum_hook}
+        self._hooks: dict[str, Callable | None] = {"badge": badge_hook}
         self.counts: dict[str, int] = {k: 0 for k in _COUNT_KEYS}
         self.port_nodes: dict[str, int] = {}
         self.recent_logs: collections.deque = collections.deque(maxlen=200)
@@ -238,12 +232,6 @@ class IngestPipeline:
         elif isinstance(rec, BadgeRecord):
             self.counts["badge"] += 1
             self._hook("badge")(rec, self.emit)
-        elif isinstance(rec, MgmtRecord):
-            self.counts["mgmt"] += 1
-            self._hook("mgmt")(rec, self.emit)
-        elif isinstance(rec, MgmtSumRecord):
-            self.counts["mgmtsum"] += 1
-            self._hook("mgmtsum")(rec, self.emit)
         elif isinstance(rec, LogRecord):
             self.counts["log"] += 1
             self.recent_logs.append(rec)

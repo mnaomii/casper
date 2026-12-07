@@ -57,27 +57,6 @@ class BadgeRecord:
 
 
 @dataclass(frozen=True)
-class MgmtRecord:
-    node: int
-    ts_us: int
-    subtype: str
-    rssi: int
-    addr1: str
-    addr2: str
-    addr3: str
-    reason: int
-
-
-@dataclass(frozen=True)
-class MgmtSumRecord:
-    node: int
-    ts_us: int
-    deauth: int
-    disassoc: int
-    dropped: int
-
-
-@dataclass(frozen=True)
 class MmwRecord:
     node: int
     ts_us: int
@@ -95,13 +74,12 @@ class LogRecord:
     text: str
 
 
-Record = CsiRecord | HbRecord | BadgeRecord | MgmtRecord | MgmtSumRecord | MmwRecord | LogRecord
+Record = CsiRecord | HbRecord | BadgeRecord | MmwRecord | LogRecord
 
 STATS: dict[str, int] = {"ok": 0, "ignored": 0, "malformed": 0}
 
 _HEX = frozenset(string.hexdigits)
 _UPPER_HEX = frozenset("0123456789ABCDEF")
-_MGMT_SUBTYPES = frozenset({"DEAUTH", "DISASSOC"})
 _LOG_LEVELS = frozenset({"I", "W", "E"})
 
 # Number of comma-separated fields per record type, including the type itself.
@@ -109,8 +87,6 @@ _FIELD_COUNT = {
     "CSI": 15,
     "HB": 11,
     "BADGE": 4,
-    "MGMT": 9,
-    "MGMTSUM": 6,
     "MMW": 8,
 }
 
@@ -169,23 +145,6 @@ def _parse_badge(f: list[str]) -> BadgeRecord:
     return BadgeRecord(node, ts_us, uid)
 
 
-def _parse_mgmt(f: list[str]) -> MgmtRecord:
-    node = _node(f[1])
-    ts_us = int(f[2])
-    subtype = f[3]
-    if subtype not in _MGMT_SUBTYPES:
-        raise _Malformed(f"bad subtype {subtype!r}")
-    rssi = int(f[4])
-    reason = int(f[8])
-    return MgmtRecord(node, ts_us, subtype, rssi, f[5], f[6], f[7], reason)
-
-
-def _parse_mgmtsum(f: list[str]) -> MgmtSumRecord:
-    node = _node(f[1])
-    ts_us, deauth, disassoc, dropped = (int(x) for x in f[2:6])
-    return MgmtSumRecord(node, ts_us, deauth, disassoc, dropped)
-
-
 def _parse_mmw(f: list[str]) -> MmwRecord:
     node = _node(f[1])
     ts_us, state, move_cm, move_energy, still_cm, still_energy = (int(x) for x in f[2:8])
@@ -196,8 +155,6 @@ _PARSERS = {
     "CSI": _parse_csi,
     "HB": _parse_hb,
     "BADGE": _parse_badge,
-    "MGMT": _parse_mgmt,
-    "MGMTSUM": _parse_mgmtsum,
     "MMW": _parse_mmw,
 }
 

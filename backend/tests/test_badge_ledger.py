@@ -106,10 +106,7 @@ def test_alert_merges_and_validates_csf():
         ctx.alert("alert.x", severity="high", title="t", explanation="e", response="r", csf=["NOPE.XX-99"])
 
 
-def test_emit_and_command():
+def test_emit():
     ctx = FakeCtx()
     ev = ctx.emit("zone.enter", zone="z")
     assert ctx.emitted == [ev] and ev["severity"] == "info" and ev["related"] == []
-    assert ctx.command("h", "isolate") == "c_1"
-    assert ctx.command("h", "isolate") == "c_2"
-    assert ctx.commands == [("h", "isolate"), ("h", "isolate")]

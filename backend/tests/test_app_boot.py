@@ -9,11 +9,10 @@ def test_boot_reads_env_and_yaml(tmp_path, monkeypatch):
     monkeypatch.delenv("BVL_TOKEN")
     (tmp_path / ".env").write_text("BVL_TOKEN=t\n")
     (tmp_path / "config").mkdir()
-    (tmp_path / "config" / "hosts.yaml").write_text("hosts: {}\n")
+    (tmp_path / "config" / "room.yaml").write_text("room: {side_m: 3}\n")
     rt = create_app(root=tmp_path, start_background=False).state.rt
     assert rt.token == "t"
-    assert rt.hosts_cfg == {"hosts": {}}
-    assert rt.room_cfg == {}
+    assert rt.room_cfg == {"room": {"side_m": 3}}
 
 
 def test_missing_token(tmp_path, monkeypatch):

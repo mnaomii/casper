@@ -19,12 +19,8 @@ def default_source(type_: str, host: str | None) -> str:
     prefix = type_.split(".")[0]
     if prefix in ("zone", "door", "sensing"):
         return "sensing"
-    if prefix in ("badge", "radio"):
+    if prefix == "badge":
         return prefix
-    if type_ in ("auth.attempt", "auth.login", "auth.api_call"):
-        return "portal"
-    if prefix in ("auth", "net", "usb"):
-        return f"agent:{host}" if host else "portal"
     return "operator"
 
 
@@ -68,7 +64,7 @@ def get_token() -> str | None:
     return None
 
 
-SCENARIO_NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "radio"]  # keep in sync with sim.py
+SCENARIO_NAMES = ["normal", "tailgate", "ghost", "blind"]  # keep in sync with sim.py
 
 
 def run_scenario(args: argparse.Namespace) -> int:

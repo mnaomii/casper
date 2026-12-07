@@ -1,4 +1,4 @@
-"""Run sim scenarios 1-5 against a live backend and assert their alerts (B6.5, contract §20)."""
+"""Run the sim scenarios against a live backend and assert their alerts (B6.5, contract §20)."""
 import argparse
 import json
 import os
@@ -9,10 +9,9 @@ import urllib.request
 # scenario -> (must contain, must not contain alert.*, rules that produce them)
 # an item is (type, data key, value) or just the type
 SCENARIOS = {
-    "normal": {"need": [("auth.login", "decision", "allow")], "no_alerts": True, "rules": []},
+    "normal": {"need": ["badge.swipe", "door.cross"], "no_alerts": True, "rules": []},
     "tailgate": {"need": ["alert.tailgate"], "rules": ["badge_vs_body"]},
-    "empty_room": {"need": ["alert.login_no_body", ("auth.login", "decision", "deny")], "rules": ["login_vs_body"]},
-    "ghost_usb": {"need": ["alert.ghost", "alert.usb_intrusion"], "rules": ["badge_vs_body", "usb_vs_body"]},
+    "ghost": {"need": ["alert.ghost"], "rules": ["badge_vs_body"]},
     "blind": {"need": ["alert.sensing_blinded"], "rules": ["tamper"]},
 }
 

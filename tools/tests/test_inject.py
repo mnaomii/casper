@@ -13,9 +13,7 @@ def ns(type_, **kw):
 
 @pytest.mark.parametrize("type_,host,source", [
     ("zone.enter", None, "sensing"), ("door.cross", None, "sensing"), ("sensing.blind", None, "sensing"),
-    ("badge.swipe", None, "badge"), ("auth.login", "H", "portal"), ("auth.api_call", None, "portal"),
-    ("auth.fail", "H", "agent:H"), ("net.scan", None, "portal"), ("usb.inserted", "D1", "agent:D1"),
-    ("radio.jam", None, "radio"), ("foo.bar", None, "operator"),
+    ("badge.swipe", None, "badge"), ("radio.jam", None, "operator"), ("foo.bar", None, "operator"),
 ])
 def test_default_source(type_, host, source):
     assert inject.build_event(ns(type_, host=host))["source"] == source

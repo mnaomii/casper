@@ -23,8 +23,8 @@ def test_make_event_shape():
 @pytest.mark.parametrize("type_, layer", [
     ("zone.enter", "physical"), ("door.cross", "physical"), ("badge.swipe", "physical"),
     ("sensing.calibrated", "physical"), ("mmw.presence", "physical"),
-    ("auth.login", "digital"), ("usb.inserted", "digital"),
-    ("radio.rogue_ap", "radio"), ("response.lock", "response"), ("system.mode", "system"),
+    ("auth.login", "system"), ("usb.inserted", "system"),
+    ("response.lock", "response"), ("system.mode", "system"),
     ("weird.thing", "system"), ("alert.tailgate", "system"),
 ])
 def test_infer_layer(type_, layer):
@@ -32,7 +32,7 @@ def test_infer_layer(type_, layer):
 
 
 def test_alert_layer_follows_related():
-    assert infer_layer("alert.login_no_body", "digital") == "digital"
+    assert infer_layer("alert.ghost", "physical") == "physical"
     ev = make_event("alert.tailgate", severity="high", source="rule:badge_vs_body", title="Tailgate",
                     data=ALERT_DATA, related=("e_1",), related_layer="physical", clock=CLOCK)
     assert ev["layer"] == "physical" and ev["related"] == ["e_1"]
@@ -85,14 +85,14 @@ def test_unknown_csf_id_rejected():
 
 
 def test_complete_incoming_overwrites_id_ts_and_strips_body_check():
-    raw = {"id": "e_forged", "ts": 1.0, "type": "auth.attempt", "source": "portal", "title": "Login ana",
-           "data": {"user": "ana", "body_check": {"body": True}}}
+    raw = {"id": "e_forged", "ts": 1.0, "type": "badge.swipe", "source": "badge", "title": "Badge: Ana",
+           "data": {"holder": "Ana", "body_check": {"body": True}}}
     ev = complete_incoming(raw, clock=CLOCK)
     assert ev["id"] != "e_forged" and re.fullmatch(r"e_[0-9a-f]{12}", ev["id"])
     assert ev["ts"] == 1000.0
-    assert ev["data"] == {"user": "ana"}
+    assert ev["data"] == {"holder": "Ana"}
     assert raw["data"]["body_check"] == {"body": True}  # caller's dict untouched
-    assert ev["layer"] == "digital" and ev["severity"] == "info" and ev["related"] == []
+    assert ev["layer"] == "physical" and ev["severity"] == "info" and ev["related"] == []
 
 
 @pytest.mark.parametrize("raw", [

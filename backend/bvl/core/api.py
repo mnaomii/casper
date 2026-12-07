@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from bvl import badge_emu
 from bvl.core.config import load_yaml
-from bvl.core.engine import ENGINE_ERROR
 from bvl.core.events import make_event
 from bvl.core.recorder import verify_file
 from bvl.core.preflight import run_preflight
@@ -34,13 +33,6 @@ CSF_FALLBACK = {"functions": {"GV": "Govern", "ID": "Identify", "PR": "Protect",
 
 class _Body(BaseModel):
     model_config = ConfigDict(strict=True)  # no silent coercion at the trust boundary ("6" is not a channel)
-
-
-class AuthReq(_Body):
-    user: str
-    source_ip: str
-    kind: Literal["web", "api", "windows"]
-    host_hint: str | None = None
 
 
 class IngestReq(_Body):
@@ -68,10 +60,6 @@ class ChannelReq(_Body):
 class RecordReq(_Body):
     action: Literal["start", "stop"]
     scenario: str | None = Field(None, pattern=r"^[a-z0-9-]{1,40}$")
-
-
-class ApsReq(_Body):
-    aps: list[dict]
 
 
 class ScenarioReq(_Body):
@@ -140,46 +128,14 @@ def build_router(rt) -> APIRouter:
         finally:
             rt.bus.unsubscribe_ui(q)
 
-    async def control(request: Request, cmd: str, args: dict | None = None):
-        try:
-            host = (await request.json())["host"]
-            if not isinstance(host, str) or not host:
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            return JSONResponse({"detail": "host required"}, status_code=422)
-        return {"cmd_id": rt.hub.send_command(host, cmd, args, reason="api")}
-
-    @router.post("/api/control/lock", dependencies=[Depends(require_token)])
-    async def control_lock(request: Request):
-        return await control(request, "lock")
-
-    @router.post("/api/control/release", dependencies=[Depends(require_token)])
-    async def control_release(request: Request):
-        return await control(request, "release", {"by": "operator"})
-
     @router.get("/api/preflight")
-    async def preflight(request: Request, test_lock: int = 0):
-        if test_lock:
-            require_token(request)  # a real lock needs the token
-        return {"checks": await run_preflight(rt, bool(test_lock))}
-
-    @router.websocket("/ws/agent")
-    async def ws_agent(ws: WebSocket):
-        await rt.hub.handle_ws(ws)
+    async def preflight():
+        return {"checks": await run_preflight(rt)}
 
     @router.post("/api/ingest/lines", dependencies=[Depends(require_token)])
     async def ingest_lines(request: Request):
         body = await parse(request, IngestReq)
         return {"accepted": sum(1 for line in body.lines if rt.ingest.feed_line(line, origin=body.origin))}
-
-    @router.post("/api/auth/check", dependencies=[Depends(require_token)])
-    async def auth_check(request: Request):
-        req = (await parse(request, AuthReq)).model_dump(exclude_none=True)
-        try:
-            return await rt.engine.auth_check(req)
-        except Exception:  # engine missing or broken: fail closed (§13.3)
-            log.exception("auth check failed closed")
-            return dict(ENGINE_ERROR)
 
     def set_armed(armed: bool) -> dict:
         rt.bus.publish(make_event("system.armed", source="operator", title="Armed" if armed else "Disarmed",
@@ -317,11 +273,6 @@ def build_router(rt) -> APIRouter:
     @router.get("/api/csf/coverage")
     def csf_coverage():
         return as_coverage_dict()
-
-    @router.post("/api/radio/aps", dependencies=[Depends(require_token)])
-    async def radio_aps(request: Request):
-        rt.state.radio["aps"] = (await parse(request, ApsReq)).aps  # snapshot()["radio"] serves it
-        return {"ok": True}
 
     mode_lock = asyncio.Lock()  # one switch at a time: never two sources feeding the bus
 
