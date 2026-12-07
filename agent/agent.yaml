@@ -4,10 +4,6 @@ host: DESK-01
 user: ana
 token_env: BVL_TOKEN          # read from .env next to the repo root
 isolation_failsafe_min: 10
-exfil:
-  min_rate_bps: 2000000       # 2 MB/s
-  sustain_s: 3
-  sample_s: 1.0
 modules: [usb_monitor]        # optional modules from agent/modules/<name>.py (C1.11)
 module_cfg: {}                # optional per-module config: {usb_monitor: {...}} (C1.11)
 windows_security_log: false   # true enables C1.10 (needs elevation)

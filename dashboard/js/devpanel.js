@@ -20,10 +20,6 @@ export const DEV_EVENTS = [
   {id: "usb-desk01", label: "USB insert DESK-01", body: {type: "usb.inserted", source: "agent:DESK-01",
     title: "USB inserted E: on DESK-01", host: "DESK-01",
     data: {drive: "E:", kind: "storage", volume_label: "DEMO-STICK", volume_serial_hash: "demo0001"}}},
-  {id: "upload-desk01", label: "Upload spike DESK-01", body: {type: "net.upload_spike", source: "agent:DESK-01",
-    host: "DESK-01", title: "Upload spike on DESK-01",
-    data: {pid: 4242, process: "python.exe", exe: "C:\Python312\python.exe", remote_ip: "192.168.43.23",
-      remote_port: 9000, rate_bps: 5000000, bytes_total: 20000000, allowlisted: false}}},
   {id: "rogue-ap", label: "Rogue AP", body: {type: "radio.rogue_ap", source: "radio", title: "Rogue AP: BVL-Corp",
     data: {ssid: "BVL-Corp", bssid_hash: "ffeeddcc", channel: 6, security: "WPA2", expected_bssids: ["a1b2c3d4"]}}},
 ];

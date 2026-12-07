@@ -14,7 +14,7 @@ LAYERS = ("physical", "digital", "radio", "response", "system")
 
 _PREFIX_LAYER = {
     "zone": "physical", "door": "physical", "badge": "physical", "sensing": "physical", "mmw": "physical",
-    "auth": "digital", "net": "digital", "usb": "digital",
+    "auth": "digital", "usb": "digital",
     "radio": "radio", "response": "response", "system": "system",
 }
 

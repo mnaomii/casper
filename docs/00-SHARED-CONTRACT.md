@@ -443,7 +443,6 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 | `auth.login` | `{user, source_ip, kind, decision: "allow"\|"deny", reason}` |
 | `auth.api_call` | `{key_id, source_ip, endpoint}`: `key_id` = first 8 chars of sha256(key) |
 | `auth.verified` | `{user, host, zone}`: severity info, producer C's Login-vs-Body rule (source `rule:login_vs_body`). "Login verified by physical presence" (scenario 1's green story) |
-| `net.upload_spike` | `{pid, process, exe, remote_ip, remote_port, rate_bps, bytes_total, allowlisted}` |
 | `usb.inserted` | `{drive, kind: "storage", volume_label, volume_serial_hash}`: producer D's agent module `usb_monitor`, source `agent:<host>`, `host` set. `volume_serial_hash` = salted sha256, first 8 hex chars |
 | `usb.removed` | `{drive}`: producer D's agent module `usb_monitor`, source `agent:<host>`, `host` set |
 | `usb.allowed` | `{host, drive, holder}`: severity info, producer D's USB-vs-Body rule (source `rule:usb_vs_body`). "USB drive inserted by badged user at desk" (no alert) |
@@ -484,7 +483,6 @@ Producers never set this field. The dashboard's **Logs vs Body** view (role B, B
 | `alert.rogue_ap` | D | high |
 | `alert.login_no_body` | C | high |
 | `alert.unlock_no_body` | C | high |
-| `alert.exfiltration` | C | critical |
 | `alert.bruteforce` | C | high |
 | `alert.sensing_blinded` | A | high |
 | `alert.node_offline` | A | medium |
@@ -861,7 +859,6 @@ Anything without a measurement is labelled "estimate" on slides.
 | `alert.usb_intrusion` | `DE.CM-02`, `DE.CM-09`, `DE.AE-03` |
 | `alert.login_no_body`, `alert.unlock_no_body` | `PR.AA-03`, `DE.CM-03`, `DE.AE-03` |
 | `alert.bruteforce` | `PR.AA-03`, `DE.CM-01`, `DE.AE-02` |
-| `alert.exfiltration` | `PR.DS-02`, `DE.CM-01`, `DE.CM-09`, `DE.AE-03`, `DE.AE-08` |
 | `alert.deauth_flood`, `alert.rogue_ap` | `DE.CM-01`, `DE.AE-02` |
 | `alert.sensing_blinded`, `alert.node_offline` | `DE.CM-02`, `PR.IR` (resilience of the monitoring itself) |
 | `response.deny_login`, `response.lock` | `RS.MI-01` |

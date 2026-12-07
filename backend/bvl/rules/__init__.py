@@ -9,7 +9,6 @@ _RULE_TABLE = [
     ("usb_vs_body", "UsbVsBodyRule"),       # D
     ("radio", "RadioRule"),                 # D
     ("login_vs_body", "LoginVsBodyRule"),   # C
-    ("exfil", "ExfilRule"),                 # C
     ("bruteforce", "BruteforceRule"),       # C
 ]
 

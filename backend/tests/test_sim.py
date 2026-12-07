@@ -8,7 +8,7 @@ from bvl.core import sim
 from bvl.core.engine import RuleEngine
 
 AUTH = {"Authorization": "Bearer t"}
-NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "exfil", "radio"]
+NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "radio"]
 
 
 @pytest.fixture

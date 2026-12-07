@@ -1,182 +1,151 @@
-<p align="center"><img src="docs/img/casper-icon.svg" width="128" alt="Casper icon"></p>
+<p align="center"><img src="docs/img/casper-icon.svg" width="112" alt="Casper icon"></p>
 
-# Casper
+<h1 align="center">Casper</h1>
 
-Knows who is in the room from Wi-Fi alone: presence, door crossings and a head count, with no cameras.
+<p align="center"><b>Knows who is in the room from Wi-Fi alone, and checks it against the badge reader.</b><br>
+No cameras, no microphones. Built at PoliHack v20 (cybersecurity track) by Team Kalimera.</p>
 
-![Casper dashboard in sim mode with the alarm armed: a tailgating alert, one badge swipe but two people through the door](docs/img/dashboard.png)
+<p align="center"><img src="docs/img/casper-map.gif" width="520" alt="Live room map: a person walks in and the Wi-Fi links between the boards light up"></p>
 
-The screenshot is a sim run on the diamond layout with the alarm armed. That is why a second alert, "Movement while alarm armed", shows up next to the tailgate.
+## In one minute
 
-## What it does
+A badge log says who *should* be in a room. Casper tells you who *is* in it.
 
-- **Presence by zone.** Which part of the room has someone moving in it.
-- **Door crossings.** Someone came in, or went out.
-- **People count.** How many are inside, including a still person who is "presumed" to be there.
-- **Badge cross-check.** An emulated badge reader is matched against the door crossings:
-  - **Tailgate:** one swipe, two people came in.
-  - **Ghost:** someone came in without a swipe.
+1. Small Wi-Fi boards in the room send packets to each other.
+2. A person walking through the room changes those signals. An empty room keeps them steady.
+3. From that, Casper works out: **is someone there, in which zone, how many people, and did someone just come through the door**.
+4. It compares every door crossing with the badge swipes. If they don't match, you get an alert:
+   - **Entry without badge:** someone came in and nobody swiped.
+   - **Tailgating:** one swipe, two people came in.
+   - **Badge denied:** a badge was refused, and someone came in anyway.
+
+Casper is a proof of concept: one room, two ESP32 boards, a laptop and a phone.
+
+## Demo
+
+![Three steps from the demo: someone walks in, no badge swipe raises an alert, a denied badge followed by an entry raises another](docs/img/casper-demo-steps.png)
+
+Full recording (1 min, captions, slow parts sped up): [docs/media/casper-demo.mp4](docs/media/casper-demo.mp4)
 
 ## How the sensing works
 
-Radios in the room send packets to each other. Each received packet carries CSI (channel state information): the amplitude and phase of the signal on each subcarrier. The signal reaches the receiver along many paths (walls, furniture, bodies). A moving body changes those paths, so the CSI amplitude fluctuates. An empty room is steady. No cameras, no microphones ([docs/privacy.md](docs/privacy.md)).
+Every Wi-Fi packet carries **CSI** (channel state information): how strong the signal arrived on each of its subcarriers. The signal bounces off walls, furniture and people on its way. When someone moves, those paths change and the CSI wobbles. When the room is empty, it stays flat.
+
+```
+ESP32 boards ──serial──> parser ──> sensing ──> events ──> badge vs. body check ──> alerts
+  (CSI lines)                      (score per link,       (zone enter/exit,                   │
+                                    calibration, zones,    door crossing)                     v
+                                    door, people count)                                   dashboard
+```
+
+| Step | What happens | Code |
+|---|---|---|
+| Score | For each radio link, how much the signal moves (1 s window) | `backend/bvl/sensing/csi.py` |
+| Calibrate | 30 s of the empty room is the baseline. Anything far above it counts as movement | `calibration.py` |
+| Zone | Which part of the room is moving, compared with a 20 s walk recorded in each zone | `zones.py` |
+| Door | A small state machine turns door-link movement into "in" or "out" | `door.py` |
+| Count | People inside. Someone who sits still is kept as "presumed" for up to 120 s | `occupancy.py` |
+| Check | Door crossings vs. badge swipes: entry without badge, tailgating | `backend/bvl/rules/badge_vs_body.py` |
+
+There is also an optional machine-learning layer (`backend/bvl/sensing/ml`, `tools/ml`). A model is only switched on where it beat the rules on recordings it was not trained on. See [Results](#results).
 
 ## Hardware
 
-Two ESP32 boards and two ordinary devices that only transmit ("ext" mode). Costs are in [docs/hardware.md](docs/hardware.md): 172.62 RON in total, but that figure includes an RC522 reader (9.99 RON) the project no longer uses, so the real total is 162.63 RON.
-
-| Node ID | Device | Role |
-|---|---|---|
-| 0 | ESP32-C6 Super Mini | receives, middle of the left wall |
-| 3 | ESP32-CAM (ESP32-D0WD-V3) | receives, middle of the right wall |
-| slot 1 | Laptop running `tools/ext_tx.py` | transmitter, on the wall opposite the door |
-| slot 2 | iPhone hotspot | transmitter, in front of the door |
-
-- **Links:** five, `0-1`, `2-3`, `0-3`, `0-2`, `1-3`. There is no `1-2`: both ends only transmit.
-- **Layout (diamond, since 2026-12-05):** the phone sits in front of the door, the laptop on the opposite wall facing it, the C6 and the CAM mid-wall left and right. The door is the two phone links (`0-2` and `2-3`) together. `0-3` cuts the room in half. The geometry is in `config/room.yaml`.
-- **Radio:** ESP-NOW probes (magic `BVL1`), channel 6, HT20. Serial at 921600 baud. Firmware is ESP-IDF v5.4.5.
-
-## Pipeline
-
-```
-ESP32 boards --serial--> ingest --> sensing --> events --> badge vs body rule --> alerts
- (CSI, HB, LOG)         parser.py   csi, calibration,   zone.enter/exit,                |
-                                    zones, door,        door.cross,                     v
-                                    occupancy           sensing.calibrated         dashboard
-```
-
-- `firmware/`: ESP-NOW probes and CSI capture (components `bvl_io`, `bvl_csi`).
-- Serial lines: `CSI`, `HB`, `LOG`. Format in [contract section 10](docs/00-SHARED-CONTRACT.md#10-serial-line-protocol-firmware--backend-owner-a). Parsed by `backend/bvl/ingest/parser.py`.
-- `backend/bvl/sensing/`:
-  - `csi.py`: per-link score = mean over subcarriers of the standard deviation over time. Window 1 s, widened up to 5 s for slow links.
-  - `calibration.py`: 30 s empty-room baseline, then a median/MAD z-score per link, with on/off hysteresis (`z_on`, `z_off` in `config/room.yaml`).
-  - `zones.py`: nearest template by cosine similarity. Each zone has a template from a 20 s walk.
-  - `door.py`: door state machine (in, out). Also flags a second IN within a few seconds.
-  - `occupancy.py`: the count, plus "presumed" still people for up to 120 s.
-  - `engine.py`: ties these together and emits the events.
-- `backend/bvl/rules/badge_vs_body.py`: matches badge swipes to door crossings and raises the tailgate and ghost alerts.
-- `dashboard/`: vanilla JS, no build step, served by the backend.
-
-### Optional ML layer
-
-`backend/bvl/sensing/ml` and `tools/ml`: small scikit-learn MLPs for presence, zone and count. Modes are `off`, `shadow` (runs, output only published) and `auto`. A model is used only where it beat the rules on held-out sessions. The shipped model is in `models/real/`: pretrained on simulated sessions, then fine-tuned on real recordings, and it runs in `auto` mode. `models/sim/` is a simulation-only reference that is never adopted. Numbers: [Results and next steps](#results-and-next-steps). Recording protocol: [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md).
-
-## Dashboard
-
-- `/`: room map, door, timeline, alerts.
-- `/sensing.html`: per-link z charts, RSSI and packet rate, calibration wizard, heatmap.
-- `/badge.html`: the emulated badge reader. Tap a demo card to swipe.
-
-## Modes
-
-| Mode | Input |
+| Device | Role |
 |---|---|
-| `live` | the boards on serial (the default) |
-| `replay` | a recorded JSONL file under `recordings/` |
-| `sim` | scripted events, no hardware. The sensing and badge scenarios are `normal` and `tailgate` |
+| ESP32-C6 Super Mini | receives, middle of the left wall |
+| ESP32-CAM | receives, middle of the right wall |
+| Laptop running `tools/ext_tx.py` | sends, on the wall opposite the door |
+| iPhone hotspot | sends, in front of the door |
 
-## Quickstart
+Cost for one room: **162.63 RON** ([docs/hardware.md](docs/hardware.md)). Radio: ESP-NOW, channel 6. Firmware: ESP-IDF v5.4.5. The room layout is in `config/room.yaml`.
 
-Clone the repo, then use Python 3.12. Windows:
+## Try it without hardware
+
+You need Python 3.12.
+
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
-Linux/macOS:
-```bash
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
+
+Copy `.env.example` to `.env`. Fill `BVL_TOKEN` and `BVL_SALT` with a random value each (**never commit `.env`**):
+
+```powershell
+py -c "import secrets;print(secrets.token_hex(16))"
 ```
 
-Copy `.env.example` to `.env` and fill both values with 32 random hex chars. **Never commit `.env`.**
-- Windows: `py -c "import secrets;print(secrets.token_hex(16))"`
-- Linux/macOS: `python3 -c "import secrets;print(secrets.token_hex(16))"`
+Start the backend in **sim** mode (scripted events, no boards):
 
-Run it once for `BVL_TOKEN` and once for `BVL_SALT`.
-
-Start the backend in sim mode (no hardware needed; the default mode is `live`):
 ```powershell
 $env:BVL_START_MODE = "sim"
 .venv\Scripts\python.exe -m uvicorn app:app --app-dir backend --port 8000
 ```
-Linux/macOS: `BVL_START_MODE=sim .venv/bin/python -m uvicorn app:app --app-dir backend --port 8000`
 
-Open the dashboard at http://localhost:8000/?dev=1 (`?dev=1` adds a panel with a button per scenario). http://localhost:8000/api/health should return `{"ok":true,"mode":"sim",...}`.
+Open http://localhost:8000/?dev=1 and run a scenario from a second terminal:
 
-Run a scenario from a second terminal. `inject.py` reads the token from `.env`:
 ```powershell
-.venv\Scripts\python.exe tools\inject.py --scenario normal
-.venv\Scripts\python.exe tools\inject.py --scenario tailgate
+.venv\Scripts\python.exe tools\inject.py --scenario normal     # one swipe, one person: no alert
+.venv\Scripts\python.exe tools\inject.py --scenario tailgate   # one swipe, two people: tailgating alert
 ```
-`normal` is one swipe and one person in: no alert. `tailgate` is one swipe and two people in: `alert.tailgate`.
 
-With the real boards, building and flashing the firmware and the first day of bring-up are in [docs/bringup.md](docs/bringup.md).
+<details>
+<summary>Linux / macOS</summary>
 
-## Calibrate and record
-
-Calibrate with the room empty, once per setup. From the wizard on `/sensing.html`, or over HTTP (token from `.env`):
 ```bash
-BASE=http://localhost:8000; BVL_TOKEN=$(grep '^BVL_TOKEN=' .env | cut -d= -f2)
-curl -s -X POST "$BASE/api/control/calibrate_empty" -H "Authorization: Bearer $BVL_TOKEN" -H "Content-Type: application/json" -d '{"seconds":30}'
-curl -s -X POST "$BASE/api/control/calibrate_zone" -H "Authorization: Bearer $BVL_TOKEN" -H "Content-Type: application/json" -d '{"zone":"desk","seconds":20}'
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+python3 -c "import secrets;print(secrets.token_hex(16))"   # once for BVL_TOKEN, once for BVL_SALT
+BVL_START_MODE=sim .venv/bin/python -m uvicorn app:app --app-dir backend --port 8000
+.venv/bin/python tools/inject.py --scenario tailgate
 ```
-The first call takes the 30 s empty-room baseline. The second records a 20 s walk in one zone, to build that zone's template.
+</details>
 
-| Tool | What it does |
-|---|---|
-| `tools/record_raw.py` | records raw serial lines to `recordings/` |
-| `tools/replay.py` | replays a recording into a running backend |
-| `tools/serial_stats.py` | checks per-link line rates |
-| `tools/ext_tx.py` | keeps the laptop transmitting so the boards can read its CSI |
-| `tools/eval/label_session.py`, `tools/eval/evaluate.py` | label a session with keys, then score the system against the labels |
-| `tools/ml/*` | build datasets, train and compare the optional ML models |
+**Pages:** `/` live room, alerts and logs · `/sensing.html` per-link charts and the calibration wizard · `/badge.html` the emulated badge reader (tap a card to swipe).
+
+**Modes:** `live` (the boards over serial, the default), `replay` (a recording from `recordings/`), `sim` (no hardware).
+
+## With the real boards
+
+Flashing the firmware and the first bring-up: [docs/bringup.md](docs/bringup.md). Then calibrate once with the room empty, from the wizard on `/sensing.html`.
+
+Useful tools: `tools/record_raw.py` (record), `tools/replay.py` (play back), `tools/serial_stats.py` (check each link's rate), `tools/eval/` (label a session and score it).
+
+## Results
+
+The model in `models/real/` was tested on 6 real recorded sessions, each one left out of training while it was scored (macro-F1):
+
+| Decision | Rules only | With the model |
+|---|---|---|
+| Is anyone there? | 78.9 % | **87.0 %** |
+| How many (0 / 1 / 2+) | 37.4 % | **48.5 %** |
+
+Presence uses the model. The count is shown on the dashboard but not used for alerts. Zones stay on the rules: the model did not beat them. These numbers come from the earlier layout (laptop at the door), not the current one. Full tables: [models/real/real_results.md](models/real/real_results.md).
 
 ## Tests
 
-From the repo root:
 ```powershell
 .venv\Scripts\python.exe -m pytest
 node --test dashboard/tests
 ```
 
-Before every PR run `tools\check.ps1` (Linux/macOS: `tools/check.sh`): the same checks as CI. Needs `pip install ruff` once; node is optional locally.
+`tools\check.ps1` (or `tools/check.sh`) runs the same checks as CI.
 
-## Results and next steps
+## Team Kalimera
 
-The model in `models/real/` was fine-tuned on 6 labelled real sessions: an empty room (twice), one person walking through the zones, two people, an unbadged entry and tailgating. Each session was scored while it was held out of training (macro-F1):
+| | Person | Role | What they built |
+|---|---|---|---|
+| A | [@Cosma06](https://github.com/Cosma06) | Sensing | The ESP32 firmware (CSI capture, ESP-NOW, laptop and phone as senders), the serial parser and the whole sensing pipeline: link score, calibration, zones, door, people count. Also the sensing debug page, recording, replay and evaluation tools, the hardware and its cost, and the room layout. |
+| B | [@MatenciucSebastian](https://github.com/MatenciucSebastian) | Platform | The backend core (events, rule engine, API, sim mode, audit log, incident report), the whole dashboard, CI and the local checks. Also the room-scan proof of concept. |
+| C | [@MogaVlad](https://github.com/MogaVlad) | Cyber and ML | The machine-learning layer: room simulator, dataset and recording protocol, rules baseline, the presence, zone and count models and how the engine runs them, the dashboard's ML view, re-fitting on the demo day. |
+| D | [@mnaomii](https://github.com/mnaomii) | Cyber, physical and governance | The badge side: the emulated badge reader and the badge-vs-body check (entry without badge, tailgating). Also privacy (salted hashing, data purge), the NIST CSF 2.0 mapping, the odd-behaviour score and the shipped models. |
 
-| Decision | Rules only | With the ML model |
-|---|---|---|
-| Presence | 78.9 % | **87.0 %** |
-| People count (0 / 1 / 2+) | 37.4 % | **48.5 %** |
+Each role's full plan is in `docs/`: [A](docs/01-ROLE-A-SENSING.md) · [B](docs/02-ROLE-B-PLATFORM.md) · [C](docs/03-ROLE-C-CYBER-ENDPOINT.md) · [D](docs/04-ROLE-D-CYBER-PHYSICAL-RADIO.md). The task cards behind them are in [docs/tasks/](docs/tasks/).
 
-A model output is adopted only where it beat the rules on held-out sessions. Presence and count did. Zones did not, so they stay on the rules. Full tables: [models/real/real_results.md](models/real/real_results.md).
+## More docs
 
-**Design choices**
-- **One room, fixed nodes.** Casper watches a single secured room, such as a server room or a lab. Another room means another set of nodes with its own calibration.
-- **Still people stay in the count.** CSI reacts mostly to movement, so a person who sits still is kept as "presumed" for up to 120 s instead of dropping out of the count.
-- **Accuracy comes from real data only.** Sim mode is for demos and tests. Every number above comes from real recordings.
-- **Radio setup** (the laptop's Wi-Fi mode, re-binding the hotspot after a restart) is covered step by step in [docs/bringup.md](docs/bringup.md).
-
-**Next**
-- Record labelled sessions in the current diamond layout (the numbers above come from the earlier laptop-at-door layout), then publish the full evaluation in [docs/eval-results.md](docs/eval-results.md).
-- Remove the code left over from the earlier cyber-security scope (portal, desk agent, log and network rules, radio watcher).
-
-## Docs
-
-- Hardware, boards and cost: [docs/hardware.md](docs/hardware.md)
-- Firmware build and flash, bring-up: [docs/bringup.md](docs/bringup.md)
-- Sensing role: [docs/01-ROLE-A-SENSING.md](docs/01-ROLE-A-SENSING.md)
-- Serial protocol: [contract section 10](docs/00-SHARED-CONTRACT.md#10-serial-line-protocol-firmware--backend-owner-a)
-- ML recording protocol: [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md)
-- Evaluation results: [docs/eval-results.md](docs/eval-results.md)
-- ML results on real sessions: [models/real/real_results.md](models/real/real_results.md)
-- Privacy note: [docs/privacy.md](docs/privacy.md)
-- Team git workflow: [docs/WORKFLOW.md](docs/WORKFLOW.md)
-
-## Team
-
-- [@Cosma06](https://github.com/Cosma06)
-- [@mnaomii](https://github.com/mnaomii)
-- [@MatenciucSebastian](https://github.com/MatenciucSebastian)
-- [@MogaVlad](https://github.com/MogaVlad)
+- [docs/hardware.md](docs/hardware.md): boards, cables, cost
+- [docs/bringup.md](docs/bringup.md): firmware build, flashing, first day
+- [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md): how the training sessions were recorded
+- [docs/privacy.md](docs/privacy.md): what is stored and for how long
+- [docs/00-SHARED-CONTRACT.md](docs/00-SHARED-CONTRACT.md): formats and interfaces shared by the four roles

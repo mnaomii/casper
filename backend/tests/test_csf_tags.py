@@ -17,7 +17,7 @@ D_ALERTS = {
 }
 OTHER_ALERTS = {
     "alert.login_no_body", "alert.unlock_no_body", "alert.bruteforce",
-    "alert.exfiltration", "alert.sensing_blinded", "alert.node_offline",
+    "alert.sensing_blinded", "alert.node_offline",
 }
 _ID_RE = re.compile(r"^(GV|ID|PR|DE|RS|RC)\.[A-Z]{2}(-\d{2})?$")
 _TICK_RE = re.compile(r"`([^`]+)`")

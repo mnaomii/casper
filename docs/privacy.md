@@ -6,7 +6,7 @@ This is what the demo does with data. It is designed to support GDPR principles.
 - Presence per zone, and a people count at the door.
 - The holder name of a badge swipe. Only demo cards are used.
 - Hashed radio addresses (MAC), hashed badge UIDs and hashed USB volume serials.
-- Events from our own laptops: login, lock, USB and upload spikes.
+- Events from our own laptops: login, lock and USB.
 
 ## What we do not collect
 - No images and no audio.
