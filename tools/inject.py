@@ -68,7 +68,7 @@ def get_token() -> str | None:
     return None
 
 
-SCENARIO_NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "exfil", "radio"]  # keep in sync with sim.py
+SCENARIO_NAMES = ["normal", "tailgate", "empty_room", "ghost_usb", "blind", "radio"]  # keep in sync with sim.py
 
 
 def run_scenario(args: argparse.Namespace) -> int:

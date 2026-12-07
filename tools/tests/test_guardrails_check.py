@@ -24,7 +24,6 @@ def repo(tmp_path):
     (root / "tools").mkdir(exist_ok=True)
     shutil.copy(REAL / "tools/purge.py", root / "tools/purge.py")
     write(root, "tools/attack/_safety.py", "")
-    write(root, "tools/attack/exfil.py", "import _safety, os\nos.urandom(8)\n")
     write(root, "tools/radio_replay.py", "origin replay --synthetic\n")
     write(root, "config/radio.yaml", "own_devices: []\n")
     write(root, "config/badges.yaml", "badges: []\n")
@@ -132,13 +131,6 @@ def test_g8_cases(repo):
     assert status(repo, "G8") == "FAIL"
     shutil.rmtree(repo / "tools/attack")
     assert status(repo, "G8") == "WARN"
-
-
-def test_g9_cases(repo):
-    write(repo, "tools/attack/exfil.py", "import _safety\n")
-    assert status(repo, "G9") == "FAIL"
-    (repo / "tools/attack/exfil.py").unlink()
-    assert status(repo, "G9") == "WARN"
 
 
 def test_g10_env_not_ignored_fails(repo):

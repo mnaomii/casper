@@ -70,7 +70,6 @@ Agent -> backend: `hello` (first), `ping` every 5 s, `event`, `cmd_result`. Back
 | `response.release` | C1.7 | failsafe: an isolation older than `isolation_failsafe_min` was released by the agent itself (`data.by` = `failsafe`, `cmd_id` null) |
 | `auth.attempt` | C1.10 | only with `windows_security_log: true`: Windows logon 4624 (types 2/7/10/11, `password_ok` true) or 4625 (`password_ok` false), `kind` = `windows` |
 | `auth.lock` / `auth.unlock` (audit) | C1.10 | only with `windows_security_log: true` and the "Other Logon/Logoff Events" audit policy on: 4800/4801 confirmations (`data.source` = `audit`); C1.3's own events still fire |
-| `net.upload_spike` | C1.8 | host upload above `exfil.min_rate_bps` for `exfil.sustain_s` to a destination NOT in the upload allowlist; names the process (pid, exe, remote ip/port, rate, bytes since the spike began). At most once per 10 s per pid. The process is the one whose untrusted connections send the most bytes (Windows TCP per-connection statistics, elevated agent); loopback and the agent's own connections never count, and if the untrusted connections send less than half the threshold the upload is treated as going to an allowlisted destination. Without those statistics: per-process I/O rate, then lowest pid (weak: Windows 11 per-process counters show no socket bytes) |
 
 ## Isolation safety (C1.5-C1.7)
 
@@ -95,26 +94,9 @@ It restores the saved firewall state (or Windows defaults), removes the `BVL` ru
 | `user` | `ana` | Windows user of this desk (session events) |
 | `token_env` | `BVL_TOKEN` | name of the env var / `.env` key holding the token |
 | `isolation_failsafe_min` | `10` | auto-release isolation after this many minutes |
-| `exfil.min_rate_bps` | `2000000` | upload rate (bytes/s) that counts as a spike |
-| `exfil.sustain_s` | `3` | seconds the rate must stay above the threshold |
-| `exfil.sample_s` | `1.0` | exfil sampling period |
 | `modules` | `[usb_monitor]` | optional modules `agent/modules/<name>.py` |
 | `module_cfg` | `{}` | per-module config |
 | `windows_security_log` | `false` | read the Windows Security log (needs elevation) |
-
-## Upload allowlist (`config/allowlist.yaml`, C1.8)
-
-`upload_allowlist` lists destinations whose uploads never raise `net.upload_spike` (for example a backup to the SOC):
-
-```yaml
-upload_allowlist:
-  - {name: "SOC / backup server", cidr: "192.168.43.10/32"}
-  - {name: "Microsoft update", domains: ["*.windowsupdate.com", "*.microsoft.com"]}
-```
-
-- `cidr`: any IPv4/IPv6 network.
-- `domains`: resolved ONCE when the agent starts (never during sampling). A wildcard `*.x.com` is approximated by the addresses of `x.com` itself; CDN addresses can differ, so prefer `cidr` for anything important. Restart the agent after editing the file.
-- Missing file: a WARNING is logged and every destination is untrusted.
 
 ## Modules (C1.11)
 

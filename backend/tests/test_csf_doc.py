@@ -91,9 +91,9 @@ def test_tested_by_files_exist(i):
         assert any(c.is_file() for c in candidates), f"{i}: {name} not found"
 
 
-def test_scenario_section_has_seven_lines():
+def test_scenario_section_has_six_lines():
     body = _text().split("## Scenario to Function")[1].split("## Slide content")[0]
-    assert len(re.findall(r"^\d\. ", body, re.M)) == 7
+    assert len(re.findall(r"^\d\. ", body, re.M)) == 6
 
 
 def test_slide_has_six_function_bullets():
