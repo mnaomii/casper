@@ -149,3 +149,9 @@ Each role's full plan is in `docs/`: [A](docs/01-ROLE-A-SENSING.md) · [B](docs/
 - [docs/ml-recording-protocol.md](docs/ml-recording-protocol.md): how the training sessions were recorded
 - [docs/privacy.md](docs/privacy.md): what is stored and for how long
 - [docs/00-SHARED-CONTRACT.md](docs/00-SHARED-CONTRACT.md): formats and interfaces shared by the four roles
+
+## License
+
+[GNU General Public License v3.0](LICENSE). Packages used by this project keep their own licenses.
+
+Copyright (c) 2026 Cosmin Florin Venter, George-Sebastian Matenciuc, Vlad-Mihai Moga and Naomi-Aida Mudure (Team Kalimera).
